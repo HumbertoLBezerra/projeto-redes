@@ -1,1 +1,11 @@
 .venv
+.venv314/
+venv/
+__pycache__/
+*.pyc
+.vscode/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+.env

@@ -1,7 +1,9 @@
 
 import sqlite3
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
-from banco import conectar
+from fastapi.responses import FileResponse
+from banco import conectar, exportar_log
 from models import Pacote, Estatisticas
 from scapy.all import conf
 from captura import (
@@ -18,9 +20,24 @@ app = FastAPI(
 )
 
 
+PAGINA = Path(__file__).parent / "static" / "index.html"
+
+
 @app.get("/")
 def inicio():
-    return {"mensagem": "Bem-vindo ao TrafficGuard"}
+    return FileResponse(PAGINA)
+
+
+@app.get("/export")
+def exportar(origem: str | None = None, protocolo: str | None = None):
+    conn = conectar()
+
+    try:
+        arquivo = exportar_log(conn, "logs/captura.log", origem, protocolo)
+    finally:
+        conn.close()
+
+    return FileResponse(arquivo, filename="captura.log", media_type="text/plain")
 
 
 @app.get("/health")

@@ -1,25 +1,26 @@
-from scapy.all import sniff
-from utils import *
+import time
+import webbrowser
+from threading import Timer
 
-quantia = int(input("Insira a quantia de pacotes a ser analisada: "))
+import uvicorn
 
-pacotes = sniff(count=quantia)
+from captura import parar_captura, status_captura
+from servidor import app
 
-condicao = True
+ENDERECO = "http://127.0.0.1:8000"
 
-while condicao:
-    print("Selecione informações resumidas ou detalhadas:")
-    opc =int(input("1-Informações Resumidas \n2-Informações Detalhadas\n"))
-    
-    if opc == 1:
-        for pacote in pacotes:
-            print(pacote.summary())
-        break
-    elif opc == 2:
-        for pacote in pacotes:
-            pacote.show()
-        break
-    else:
-        limpar_tela()
-        print("Opção inválida informada! Insira novamente!")
 
+def main():
+    print(f"TrafficGuard em {ENDERECO} (Ctrl+C para sair)")
+    Timer(1.5, webbrowser.open, args=(ENDERECO,)).start()
+
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    finally:
+        parar_captura()
+        while status_captura()["capturando"]:
+            time.sleep(0.2)
+
+
+if __name__ == "__main__":
+    main()

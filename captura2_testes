@@ -1,0 +1,217 @@
+import struct
+import time
+from queue import Empty, Queue
+from threading import Event, Lock, Thread
+from scapy.all import conf
+from banco import conectar, gravar_lote
+
+_thread_captura = None
+_thread_gravacao = None
+_sock = None
+_parar = Event()
+_lock = Lock()
+_total = 0
+_erro = None
+
+TAMANHO_LOTE = 10000
+INTERVALO_FLUSH = 0.5
+
+
+def _registrar_erro(mensagem):
+    global _erro
+    with _lock:
+        if _erro is None:
+            _erro = str(mensagem)
+
+
+def _extrair_ipv4(raw_bytes, offset):
+    proto_num = raw_bytes[offset + 9]
+    origem = ".".join(map(str, raw_bytes[offset + 12:offset + 16]))
+    destino = ".".join(map(str, raw_bytes[offset + 16:offset + 20]))
+    protocolo = {6: "TCP", 17: "UDP", 1: "ICMP"}.get(proto_num, "OUTRO")
+    return origem, destino, protocolo
+
+
+def _extrair_ipv6(raw_bytes, offset):
+    proto_num = raw_bytes[offset + 6]
+    origem = ":".join(f"{x:x}" for x in struct.unpack("!8H", raw_bytes[offset + 8:offset + 24]))
+    destino = ":".join(f"{x:x}" for x in struct.unpack("!8H", raw_bytes[offset + 24:offset + 40]))
+    protocolo = {6: "TCP", 17: "UDP", 58: "ICMP"}.get(proto_num, "OUTRO")
+    return origem, destino, protocolo
+
+
+def _decodificar_bruto(raw_bytes, momento, loopback=False):
+    tam = len(raw_bytes)
+    origem = None
+    destino = None
+    protocolo = "OUTRO"
+
+    if loopback and tam >= 4:
+        familia = struct.unpack("<I", raw_bytes[:4])[0]
+        if familia == 2 and tam >= 24:
+            origem, destino, protocolo = _extrair_ipv4(raw_bytes, 4)
+        elif familia == 24 and tam >= 44:
+            origem, destino, protocolo = _extrair_ipv6(raw_bytes, 4)
+    elif tam >= 14:
+        eth_type = struct.unpack("!H", raw_bytes[12:14])[0]
+        if eth_type == 0x0800 and tam >= 34:
+            origem, destino, protocolo = _extrair_ipv4(raw_bytes, 14)
+        elif eth_type == 0x86DD and tam >= 54:
+            origem, destino, protocolo = _extrair_ipv6(raw_bytes, 14)
+
+    return {
+        "momento": momento,
+        "origem": origem,
+        "destino": destino,
+        "protocolo": protocolo,
+        "tamanho": tam,
+        "resumo": f"{protocolo} {origem or '?'} -> {destino or '?'} ({tam} B)",
+    }
+
+
+def _executar_gravacao(fila, loopback):
+    global _total
+    conn = None
+    lote = []
+    ultimo_flush = time.monotonic()
+
+    def _flush():
+        global _total
+        nonlocal lote, ultimo_flush
+        if not lote:
+            return
+        gravar_lote(conn, lote)
+        with _lock:
+            _total += len(lote)
+        lote = []
+        ultimo_flush = time.monotonic()
+
+    try:
+        conn = conectar()
+
+        while True:
+            if _parar.is_set() and fila.empty():
+                break
+
+            try:
+                raw_bytes, momento = fila.get(timeout=0.1)
+                lote.append(_decodificar_bruto(raw_bytes, momento, loopback))
+                while len(lote) < TAMANHO_LOTE:
+                    raw_bytes, momento = fila.get_nowait()
+                    lote.append(_decodificar_bruto(raw_bytes, momento, loopback))
+            except Empty:
+                pass
+
+            agora = time.monotonic()
+            if len(lote) >= TAMANHO_LOTE or (
+                lote and (agora - ultimo_flush) >= INTERVALO_FLUSH
+            ):
+                _flush()
+
+        _flush()
+
+    except Exception as erro:
+        _registrar_erro(erro)
+        _parar.set()
+
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _executar_captura(interface, fila):
+    global _sock
+    try:
+        _sock = conf.L2listen(iface=interface, promisc=False)
+        while not _parar.is_set():
+            try:
+                raw_bytes = _sock.recv_raw()[1]
+            except Exception:
+                if _parar.is_set():
+                    break
+                raise
+            if raw_bytes:
+                fila.put((raw_bytes, time.time()))
+    except Exception as erro:
+        if not _parar.is_set():
+            _registrar_erro(erro)
+        _parar.set()
+    finally:
+        if _sock is not None:
+            try:
+                _sock.close()
+            except Exception:
+                pass
+            _sock = None
+
+
+def iniciar_captura(interface):
+    global _thread_captura, _thread_gravacao, _total, _erro
+
+    with _lock:
+        ativa = (
+            _thread_captura is not None and _thread_captura.is_alive()
+        ) or (
+            _thread_gravacao is not None and _thread_gravacao.is_alive()
+        )
+        if ativa:
+            return False
+
+        _parar.clear()
+        _total = 0
+        _erro = None
+        fila = Queue()
+        loopback = "Loopback" in interface
+
+        _thread_gravacao = Thread(
+            target=_executar_gravacao,
+            args=(fila, loopback),
+            daemon=True,
+        )
+        _thread_captura = Thread(
+            target=_executar_captura,
+            args=(interface, fila),
+            daemon=True,
+        )
+
+        _thread_gravacao.start()
+        _thread_captura.start()
+        return True
+
+
+def parar_captura():
+    with _lock:
+        ativa = (
+            _thread_captura is not None and _thread_captura.is_alive()
+        ) or (
+            _thread_gravacao is not None and _thread_gravacao.is_alive()
+        )
+        if not ativa:
+            return False
+
+        _parar.set()
+        if _sock is not None:
+            try:
+                _sock.close()
+            except Exception:
+                pass
+        return True
+
+
+def status_captura():
+    with _lock:
+        ativa = (
+            _thread_captura is not None and _thread_captura.is_alive()
+        ) or (
+            _thread_gravacao is not None and _thread_gravacao.is_alive()
+        )
+
+        return {
+            "capturando": ativa,
+            "parando": ativa and _parar.is_set(),
+            "pacotes_capturados": _total,
+            "erro": _erro,
+        }

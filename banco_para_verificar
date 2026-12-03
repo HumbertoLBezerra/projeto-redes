@@ -1,0 +1,127 @@
+import gzip
+import sqlite3
+import zlib
+from datetime import datetime
+from pathlib import Path
+
+ARQUIVO_DB = Path("captura.db")
+
+
+def conectar():
+    conn = sqlite3.connect(ARQUIVO_DB, check_same_thread=False)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA journal_size_limit=4194304;")
+    # Páginas de 8KB ou 16KB melhoram a taxa de compactação interna do SQLite
+    conn.execute("PRAGMA page_size=8192;")
+
+    # Tabelas de dicionário para não repetir strings de IP e protocolo milhões de vezes
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS hosts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            endereco TEXT UNIQUE NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS protocolos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nome TEXT UNIQUE NOT NULL
+        )
+    """)
+
+    # Tabela principal enxuta: apenas IDs numéricos e resumo comprimido (BLOB)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS pacotes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            momento REAL NOT NULL,
+            origem_id INTEGER NOT NULL,
+            destino_id INTEGER NOT NULL,
+            protocolo_id INTEGER NOT NULL,
+            tamanho INTEGER,
+            resumo_zip BLOB
+        )
+    """)
+
+    # Índices apenas nos IDs inteiros (muito menores que índices de texto)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_origem ON pacotes(origem_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_destino ON pacotes(destino_id)")
+    conn.commit()
+    return conn
+
+
+def _obter_ou_criar_id(conn, tabela, coluna, valor, cache):
+    """Resolve strings repetidas para IDs inteiros usando cache em memória."""
+    if valor in cache:
+        return cache[valor]
+    cur = conn.execute(f"SELECT id FROM {tabela} WHERE {coluna} = ?", (valor,))
+    row = cur.fetchone()
+    if row:
+        id_val = row[0]
+    else:
+        cur = conn.execute(f"INSERT INTO {tabela} ({coluna}) VALUES (?)", (valor,))
+        id_val = cur.lastrowid
+    cache[valor] = id_val
+    return id_val
+
+
+def gravar_lote(conn, pacotes):
+    """Normaliza IPs/protocolos e comprime o resumo com zlib antes de salvar."""
+    cache_hosts = {}
+    cache_protos = {}
+    linhas = []
+
+    for p in pacotes:
+        orig_id = _obter_ou_criar_id(conn, "hosts", "endereco", p["origem"], cache_hosts)
+        dest_id = _obter_ou_criar_id(conn, "hosts", "endereco", p["destino"], cache_hosts)
+        proto_id = _obter_ou_criar_id(conn, "protocolos", "nome", p["protocolo"], cache_protos)
+
+        # Nível 6 oferece o melhor equilíbrio entre velocidade e redução de tamanho
+        resumo_bytes = p["resumo"].encode("utf-8") if p["resumo"] else b""
+        resumo_zip = zlib.compress(resumo_bytes, level=6)
+
+        linhas.append((
+            p["momento"],
+            orig_id,
+            dest_id,
+            proto_id,
+            p["tamanho"],
+            resumo_zip,
+        ))
+
+    conn.executemany(
+        "INSERT INTO pacotes (momento, origem_id, destino_id, protocolo_id, tamanho, resumo_zip) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        linhas,
+    )
+    conn.commit()
+
+
+def exportar_log(conn, arquivo_saida, origem=None, protocolo=None):
+    """Descomprime os registros sob demanda e salva o log direto em .gz."""
+    sql = """
+        SELECT p.momento, p.resumo_zip
+        FROM pacotes p
+        JOIN hosts h ON p.origem_id = h.id
+        JOIN protocolos pr ON p.protocolo_id = pr.id
+        WHERE 1=1
+    """
+    params = []
+    if origem:
+        sql += " AND h.endereco = ?"
+        params.append(origem)
+    if protocolo:
+        sql += " AND pr.nome = ?"
+        params.append(protocolo)
+    sql += " ORDER BY p.momento"
+
+    arquivo_saida = Path(arquivo_saida)
+    if arquivo_saida.suffix != ".gz":
+        arquivo_saida = arquivo_saida.with_suffix(arquivo_saida.suffix + ".gz")
+
+    arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(arquivo_saida, "wt", encoding="utf-8", compresslevel=6) as f:
+        for momento, resumo_zip in conn.execute(sql, params):
+            hora = datetime.fromtimestamp(momento).strftime("%Y-%m-%d %H:%M:%S.%f")
+            resumo = zlib.decompress(resumo_zip).decode("utf-8") if resumo_zip else ""
+            f.write(f"{hora} {resumo}\n")
+    return str(arquivo_saida)

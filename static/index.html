@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrafficGuard</title>
+<style>
+  :root { --fundo:#0e141b; --painel:#17212b; --borda:#263442; --texto:#e6edf3; --fraco:#8b9bab; --destaque:#38bdf8; --ok:#34d399; --erro:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:14px system-ui,sans-serif; }
+  main { max-width:1200px; margin:auto; padding:16px; display:grid; gap:16px; }
+  header, .controles { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  header { justify-content:space-between; }
+  h1 { margin:0; font-size:22px; } h2 { margin:0 0 12px; font-size:15px; }
+  section, .cartao { background:var(--painel); border:1px solid var(--borda); border-radius:10px; padding:14px; min-width:0; }
+  select, input, button, .botao { font:inherit; padding:8px 12px; border-radius:7px; border:1px solid var(--borda); background:var(--fundo); color:var(--texto); text-decoration:none; }
+  button, .botao { cursor:pointer; }
+  button.primario { background:var(--destaque); color:#06202e; border:0; font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  #interface { flex:1; min-width:200px; }
+  #estado { color:var(--fraco); } #estado.ativo { color:var(--ok); }
+  #aviso { color:var(--erro); } #aviso:empty { display:none; }
+  .grade { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+  .cartao small { color:var(--fraco); } .cartao strong { display:block; font-size:28px; margin-top:4px; }
+  svg { width:100%; height:110px; display:block; }
+  .barra { margin-bottom:9px; }
+  .barra div { display:flex; justify-content:space-between; gap:8px; overflow-wrap:anywhere; }
+  .barra span.trilho { display:block; height:6px; background:var(--fundo); border-radius:3px; margin-top:3px; }
+  .barra span.trilho span { display:block; height:100%; background:var(--destaque); border-radius:3px; }
+  .rolagem { overflow:auto; max-height:460px; margin-top:12px; }
+  table { width:100%; border-collapse:collapse; white-space:nowrap; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--borda); }
+  th { position:sticky; top:0; background:var(--painel); color:var(--fraco); font-weight:500; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>TrafficGuard</h1>
+    <span id="estado">Conectando...</span>
+  </header>
+
+  <section class="controles">
+    <select id="interface" aria-label="Interface de rede"></select>
+    <button id="iniciar" class="primario">Iniciar captura</button>
+    <button id="parar" disabled>Parar</button>
+  </section>
+  <div id="aviso" role="alert"></div>
+
+  <div class="grade">
+    <div class="cartao"><small>Pacotes no banco</small><strong id="total">0</strong></div>
+    <div class="cartao"><small>Volume total</small><strong id="volume">0 B</strong></div>
+    <div class="cartao"><small>Pacotes nesta captura</small><strong id="sessao">0</strong></div>
+    <div class="cartao"><small>Pacotes por segundo</small><strong id="taxa">0</strong></div>
+  </div>
+
+  <section>
+    <h2>Tráfego no último minuto (pacotes/s)</h2>
+    <svg viewBox="0 0 600 100" preserveAspectRatio="none">
+      <polyline id="linha" fill="none" stroke="#38bdf8" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg>
+  </section>
+
+  <div class="grade">
+    <section><h2>Protocolos</h2><div id="protocolos"></div></section>
+    <section><h2>Principais origens</h2><div id="origens"></div></section>
+    <section><h2>Principais destinos</h2><div id="destinos"></div></section>
+  </div>
+
+  <section>
+    <h2>Últimos pacotes</h2>
+    <div class="controles">
+      <input id="f-origem" placeholder="IP de origem">
+      <input id="f-destino" placeholder="IP de destino">
+      <select id="f-protocolo" aria-label="Protocolo">
+        <option value="">Todos os protocolos</option>
+        <option>TCP</option><option>UDP</option><option>ICMP</option><option>OUTRO</option>
+      </select>
+      <a id="exportar" class="botao" href="/export">Exportar log (origem e protocolo)</a>
+    </div>
+    <div class="rolagem">
+      <table>
+        <thead><tr><th>Data e hora</th><th>Origem</th><th>Destino</th><th>Protocolo</th><th>Bytes</th><th>Resumo</th></tr></thead>
+        <tbody id="pacotes"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const historico = Array(60).fill(0);
+let anterior = null;
+
+async function api(url, opcoes) {
+  const r = await fetch(url, opcoes);
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dados.detail || "Erro " + r.status);
+  return dados;
+}
+
+// textContent evita que dados capturados sejam interpretados como HTML
+function criar(tag, texto, classe) {
+  const e = document.createElement(tag);
+  if (texto !== undefined) e.textContent = texto;
+  if (classe) e.className = classe;
+  return e;
+}
+
+function tamanho(b) {
+  const u = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  while (b >= 1024 && i < 3) { b /= 1024; i++; }
+  return b.toFixed(i ? 1 : 0) + " " + u[i];
+}
+
+function barras(id, itens, campo) {
+  const maximo = Math.max(1, ...itens.map(i => i.quantidade));
+  $(id).replaceChildren(...itens.map(item => {
+    const caixa = criar("div", undefined, "barra");
+    const topo = criar("div");
+    topo.append(criar("span", item[campo] ?? "-"), criar("b", item.quantidade));
+    const trilho = criar("span", undefined, "trilho");
+    const valor = criar("span");
+    valor.style.width = (item.quantidade / maximo * 100) + "%";
+    trilho.append(valor);
+    caixa.append(topo, trilho);
+    return caixa;
+  }));
+  if (!itens.length) $(id).textContent = "Sem dados ainda.";
+}
+
+function filtros(nomes) {
+  const p = new URLSearchParams();
+  for (const n of nomes) {
+    const v = $("f-" + n).value.trim();
+    if (v) p.set(n, v);
+  }
+  return p;
+}
+
+async function atualizar() {
+  const consulta = filtros(["origem", "destino", "protocolo"]);
+  $("exportar").href = "/export?" + filtros(["origem", "protocolo"]);
+  try {
+    const [status, est, pacotes] = await Promise.all([
+      api("/capture/status"), api("/statistics"), api("/packets?" + consulta)
+    ]);
+    $("estado").textContent = status.parando ? "Parando..." : status.capturando ? "● Capturando" : "Parado";
+    $("estado").className = status.capturando ? "ativo" : "";
+    $("iniciar").disabled = status.capturando;
+    $("parar").disabled = !status.capturando || status.parando;
+    if (status.erro) $("aviso").textContent = "Erro na captura: " + status.erro;
+
+    $("total").textContent = est.total_pacotes.toLocaleString("pt-BR");
+    $("volume").textContent = tamanho(est.volume_bytes);
+    $("sessao").textContent = status.pacotes_capturados.toLocaleString("pt-BR");
+
+    const agora = performance.now();
+    const taxa = anterior ? Math.max(0, (est.total_pacotes - anterior.total) / ((agora - anterior.t) / 1000)) : 0;
+    anterior = { total: est.total_pacotes, t: agora };
+    $("taxa").textContent = Math.round(taxa);
+    historico.push(taxa); historico.shift();
+    const pico = Math.max(1, ...historico);
+    $("linha").setAttribute("points", historico.map((v, i) => `${i / 59 * 600},${96 - v / pico * 90}`).join(" "));
+
+    barras("protocolos", est.protocolos, "protocolo");
+    barras("origens", est.principais_origens, "origem");
+    barras("destinos", est.principais_destinos, "destino");
+
+    $("pacotes").replaceChildren(...pacotes.map(p => {
+      const tr = criar("tr");
+      const data = new Date(p.momento * 1000).toLocaleString("pt-BR");
+      for (const v of [data, p.origem, p.destino, p.protocolo, p.tamanho, p.resumo]) tr.append(criar("td", v ?? "-"));
+      return tr;
+    }));
+  } catch (e) {
+    $("estado").textContent = "Sem resposta do servidor";
+    $("estado").className = "";
+    anterior = null;
+  }
+}
+
+async function carregarInterfaces() {
+  try {
+    const { interfaces } = await api("/interfaces");
+    $("interface").replaceChildren(...interfaces.map(i => {
+      const o = criar("option", `${i.nome} (${i.ip || "sem IP"})`);
+      o.value = i.identificador;
+      return o;
+    }));
+  } catch (e) {
+    $("aviso").textContent = "Não foi possível listar as interfaces: " + e.message;
+  }
+}
+
+async function comando(url) {
+  $("aviso").textContent = "";
+  try { await api(url, { method: "POST" }); }
+  catch (e) { $("aviso").textContent = e.message; }
+}
+
+$("iniciar").onclick = () => comando("/capture/start?interface=" + encodeURIComponent($("interface").value));
+$("parar").onclick = () => comando("/capture/stop");
+
+async function ciclo() {
+  await atualizar();
+  setTimeout(ciclo, 1000);
+}
+carregarInterfaces();
+ciclo();
+</script>
+</body>
+</html>

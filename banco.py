@@ -54,6 +54,6 @@ def exportar_log(conn, arquivo_saida, origem=None, protocolo=None):
     Path(arquivo_saida).parent.mkdir(parents=True, exist_ok=True)
     with open(arquivo_saida, "w", encoding="utf-8") as f:
         for momento, resumo in conn.execute(sql, params):
-            hora = datetime.fromtimestamp(momento).strftime("%H:%M:%S.%f")
+            hora = datetime.fromtimestamp(momento).strftime("%Y-%m-%d %H:%M:%S.%f")
             f.write(f"{hora} {resumo}\n")
     return arquivo_saida

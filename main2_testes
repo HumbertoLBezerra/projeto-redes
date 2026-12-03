@@ -1,0 +1,28 @@
+import time
+import webbrowser
+from threading import Timer
+
+import uvicorn
+
+from captura import parar_captura, status_captura
+from servidor import app
+
+ENDERECO = "http://127.0.0.1:8000"
+TIMEOUT_ENCERRAMENTO = 5.0
+
+
+def main():
+    print(f"TrafficGuard em {ENDERECO} (Ctrl+C para sair)")
+    Timer(1.5, webbrowser.open, args=(ENDERECO,)).start()
+
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    finally:
+        parar_captura()
+        limite = time.monotonic() + TIMEOUT_ENCERRAMENTO
+        while status_captura()["capturando"] and time.monotonic() < limite:
+            time.sleep(0.1)
+
+
+if __name__ == "__main__":
+    main()

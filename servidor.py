@@ -316,7 +316,7 @@ def iniciar(
     protocolo: str | None = None,
     servico: str | None = None,
     ip: str | None = None,
-    porta: int | None = None,
+    porta: str | None = None,
     ignorar_porta: int | None = 8000,
     limite_mb: int = 500,
     sem_duplicados: bool = False

@@ -88,29 +88,53 @@ def decodificar(dados, enlace="Ether"):
 
 def preparar_filtro(protocolo=None, ip=None, porta=None, ignorar_porta=None, servico_=None, sem_duplicados=False):
     """
-    Valida os filtros. `protocolo` (TCP, ARP...) e `servico_` (HTTPS, DNS...) são separados e aceitam
-    vários nomes separados por vírgula. Levanta ValueError.
+    Valida os filtros de captura.
+    Aceita múltiplos IPs, portas, protocolos e serviços separados por vírgula.
     """
-    endereco = None
+    enderecos = set()
     if ip:
-        familia = socket.AF_INET6 if ":" in ip else socket.AF_INET
-        try:
-            endereco = socket.inet_pton(familia, ip.strip())
-        except OSError:
-            raise ValueError("Endereço IP inválido") from None
+        for valor in ip.split(","):
+            valor = valor.strip()
+            if not valor:
+                continue
+            familia = socket.AF_INET6 if ":" in valor else socket.AF_INET
+            try:
+                enderecos.add(socket.inet_pton(familia, valor))
+            except OSError:
+                raise ValueError(f"Endereço IP inválido: {valor}") from None
+
+    portas = set()
+    if porta is not None:
+        for valor in str(porta).split(","):
+            valor = valor.strip()
+            if not valor:
+                continue
+            try:
+                numero = int(valor)
+            except ValueError:
+                raise ValueError(f"Porta inválida: {valor}") from None
+            if not 1 <= numero <= 65535:
+                raise ValueError(f"Porta inválida: {valor}")
+            portas.add(numero)
+
     codigos, enganados = interpretar_filtros(protocolo or [])
     if enganados:
         raise ValueError("Isso é um serviço, não um protocolo: use o filtro de serviço")
+
     enganados, codigos_servico = interpretar_filtros(servico_ or [])
     if enganados:
         raise ValueError("Isso é um protocolo, não um serviço: use o filtro de protocolo")
-    for p in (porta, ignorar_porta):
-        if p and not 0 < p < 65536:
-            raise ValueError("Porta inválida")
+
+    if ignorar_porta and not 0 < ignorar_porta < 65536:
+        raise ValueError("Porta inválida")
+
     return {
-        "protocolo": codigos, "servico": codigos_servico,   # conjunto vazio = todos
-        "ip": endereco, "porta": porta or None, "ignorar_porta": ignorar_porta or None,
-        "sem_duplicados": bool(sem_duplicados),     # descarta cópias idênticas vistas em microssegundos
+        "protocolo": codigos,
+        "servico": codigos_servico,
+        "ip": enderecos,
+        "porta": portas,
+        "ignorar_porta": ignorar_porta or None,
+        "sem_duplicados": bool(sem_duplicados),
     }
 
 
@@ -121,19 +145,26 @@ def consulta_dns_propria(origem, destino, porta_origem, porta_destino):
             or (porta_origem == dns and porta_destino == local and origem in DNS_PROPRIO))
 
 
+
 def aceita(pacote, filtro):
-    """True se o pacote passa pelo filtro do usuário (e não é uma consulta DNS do próprio programa)."""
+    """Verifica se o pacote corresponde aos filtros do usuário."""
     origem, destino, protocolo, po, pd = pacote
+
     if protocolo == UDP and consulta_dns_propria(origem, destino, po, pd):
         return False
+
     if filtro["protocolo"] and protocolo not in filtro["protocolo"]:
         return False
+
     if filtro["servico"] and servico(protocolo, po, pd) not in filtro["servico"]:
         return False
-    if filtro["ip"] and filtro["ip"] not in (origem, destino):
+
+    if filtro["ip"] and not (origem in filtro["ip"] or destino in filtro["ip"]):
         return False
-    if filtro["porta"] and filtro["porta"] not in (po, pd):
+
+    if filtro["porta"] and not (po in filtro["porta"] or pd in filtro["porta"]):
         return False
+
     return not (filtro["ignorar_porta"] and filtro["ignorar_porta"] in (po, pd))
 
 
@@ -150,9 +181,11 @@ def filtro_npcap(filtro):
                   for p, lista in _SERVICOS[c - 1][1].items() for n in lista]
         termos.append("(" + " or ".join(opcoes) + ")")
     if filtro["ip"]:
-        termos.append("host " + banco.texto_ip(filtro["ip"]))
+        opcoes = ["host " + banco.texto_ip(ip) for ip in sorted(filtro["ip"])]
+        termos.append("(" + " or ".join(opcoes) + ")")
     if filtro["porta"]:
-        termos.append(f"port {filtro['porta']}")
+        opcoes = [f"port {porta}" for porta in sorted(filtro["porta"])]
+        termos.append("(" + " or ".join(opcoes) + ")")
     if filtro["ignorar_porta"]:
         termos.append(f"not port {filtro['ignorar_porta']}")
     return " and ".join(termos)

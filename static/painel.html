@@ -30,8 +30,8 @@
     <label>Interface de rede<select id="interface"></select></label>
     <label>Limite do banco (MB, 0 = sem)<input id="limite_mb" type="number" min="0" value="500"></label>
     <label>Nomes DNS (consulta reversa)<select id="dns"><option value="cloudflare">Cloudflare (1.1.1.1)</option><option value="google">Google (8.8.8.8)</option><option value="desligado">Desligado</option></select></label>
-    <label>Somente o IP<input id="ip" placeholder="qualquer"></label>
-    <label>Somente a porta<input id="porta" type="number" min="1" max="65535" placeholder="qualquer"></label>
+    <label>Filtrar IPs<input id="ip" type="text" placeholder="Ex.: 192.168.0.1, 192.168.0.2"></label>
+    <label>Filtrar portas<input id="porta" type="text" placeholder="Ex.: 80, 443, 53"></label>
     <label>Ignorar a porta<input id="ignorar_porta" type="number" min="0" max="65535" value="8000" title="A porta deste painel, para não capturar a si mesmo"></label>
     <label>Cópias idênticas<select id="sem_duplicados"><option value="false">Só contar</option><option value="true">Descartar</option></select></label>
   </div>

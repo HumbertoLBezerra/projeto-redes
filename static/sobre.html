@@ -1,0 +1,165 @@
+<!doctype html>
+<!--
+  sobre.html - página Sobre (rota "/sobre").
+  O conteúdo de instituição e equipe NÃO está neste HTML: vem do arquivo contatos.json (lido pela
+  rota /contatos.json do servidor). Para mudar pessoas, contatos, a logo do IFRN ou o contato da
+  instituição, edite só o contatos.json (veja o quadro "Como editar esta página" no fim).
+  Liga com: /estilo.css, /comum.js e /contatos.json.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sobre - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<nav></nav>
+<main>
+<section class="destaque">
+  <div>
+    <h3>Sobre o projeto</h3>
+    <h1>Wyrmwatch</h1>
+    <p style="margin-top:10px">Projeto de redes que captura o tráfego de uma máquina, identifica protocolos e serviços, aprende os nomes dos endereços IP pelas respostas DNS e guarda o histórico em um banco que agrupa os pacotes por conversa, para consulta e geração de logs.</p>
+    <div class="linha-acoes"><a id="repositorio" class="botao primario" target="_blank" rel="noopener">Repositório no GitHub</a></div>
+    <p class="nota" id="endereco"></p>
+  </div>
+  <img class="mascote" src="/img/dragao-notebook.png" alt="Mascote do Wyrmwatch usando um notebook">
+</section>
+
+<div class="secao"><h2>O que ele faz</h2></div>
+<div class="grade">
+  <div class="card"><h2>Captura</h2><p class="nota" style="margin:0">Lê os pacotes direto da placa de rede, em processo separado, para perder o mínimo possível.</p></div>
+  <div class="card"><h2>Identifica</h2><p class="nota" style="margin:0">Separa o protocolo (lido do pacote) do serviço (deduzido da porta) e liga IPs a nomes.</p></div>
+  <div class="card"><h2>Registra</h2><p class="nota" style="margin:0">Soma os pacotes de cada conversa em uma linha, com horário de início e de fim, em um banco SQLite.</p></div>
+  <div class="card"><h2>Consulta</h2><p class="nota" style="margin:0">Painel, terminal e logs com busca e filtros, tudo no navegador.</p></div>
+</div>
+
+<section id="instituicao" class="destaque" hidden>
+  <div id="dados-instituicao"></div>
+  <img id="logo-instituicao" class="logo-instituicao" alt="Logo da instituição" hidden>
+</section>
+
+<div class="secao"><h2>Equipe</h2></div>
+<div class="grade larga" id="equipe"></div>
+
+</main>
+<script src="/comum.js"></script>
+<script>
+// Esta página é montada a partir do contatos.json: não é preciso mexer neste HTML.
+// Campos vazios simplesmente não aparecem.
+
+// monta uma linha "Rótulo: valor"; links só viram clicáveis se forem http(s), mailto ou tel (seguros)
+function linha(rotulo, valor, url, classe) {
+  if (!valor) return null;
+  const p = criar("p", undefined, classe);
+  p.append(criar("span", rotulo + ":"));
+  if (url && /^(https?:|mailto:|tel:)/i.test(url)) {
+    const a = criar("a", valor);
+    a.href = url; a.target = "_blank"; a.rel = "noopener";
+    p.append(a);
+  } else p.append(valor);
+  return p;
+}
+
+// mostra o bloco da instituição (nome, logo e contatos) lido de contatos.json
+function desenharInstituicao(i) {
+  if (!i || !i.nome) return;
+  $("instituicao").hidden = false;
+  if (i.logo) {
+    const logo = $("logo-instituicao");
+    logo.onload = () => logo.hidden = false;      // só aparece se o arquivo existir
+    logo.src = i.logo;
+  }
+  const area = $("dados-instituicao");
+  area.append(criar("h3", "Instituição"), criar("h2", i.nome));
+  if (i.texto) area.append(criar("p", i.texto));
+  const lista = criar("div", undefined, "contatos");
+  lista.append(...[linha("Site", i.site, i.site), linha("E-mail", i.email, "mailto:" + i.email),
+                   linha("Telefone", i.telefone, "tel:" + (i.telefone || "").replace(/[^+\d]/g, "")), linha("Endereço", i.endereco)].filter(Boolean));
+  if (lista.children.length) area.append(lista);
+}
+
+// monta o cartão de uma pessoa da equipe
+function cartaoPessoa(m) {
+  const s = criar("section", undefined, "pessoa");
+  if (m.foto) { const f = criar("img", undefined, "foto"); f.src = m.foto; f.alt = ""; f.onerror = () => f.replaceWith(criar("div", m.nome[0], "inicial")); s.append(f); }
+  else s.append(criar("div", (m.nome || "?")[0], "inicial"));
+  const texto = criar("div");
+  texto.append(criar("h2", m.nome));
+  if (m.funcao) texto.append(criar("p", m.funcao, "funcao"));
+  for (const l of [linha("E-mail", m.email, "mailto:" + m.email, "contato"), linha("GitHub", m.github, m.github, "contato"), linha("LinkedIn", m.linkedin, m.linkedin, "contato"),
+                   ...(m.outros || []).map(o => linha(o.rotulo, o.url, o.url, "contato"))]) if (l) texto.append(l);
+  s.append(texto);
+  return s;
+}
+
+api("/contatos.json").then(c => {
+  $("repositorio").href = c.repositorio;
+  $("endereco").textContent = c.repositorio;
+  desenharInstituicao(c.instituicao);
+  $("equipe").replaceChildren(...(c.equipe || []).map(cartaoPessoa));
+}).catch(() => $("equipe").textContent = "Não foi possível ler contatos.json (confira vírgulas e aspas).");
+</script>
+</body>
+
+<div class="secao">
+  <h2>Referências</h2>
+</div>
+
+<div class="card">
+  <h3 style="color: #4cd2ff; margin-bottom: 10px;">Livros e teoria</h3>
+  <ul class="nota wiki-texto" style="margin-left: 20px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px;">
+    <li>
+      KUROSE, James F.; ROSS, Keith W. <strong>Redes de computadores e a internet: uma abordagem top-down.</strong> 8. ed. São Paulo: Pearson; Porto Alegre: Bookman, 2021.
+    </li>
+    <li>
+      TANENBAUM, Andrew S.; FEAMSTER, Nick; WETHERALL, David. <strong>Redes de computadores.</strong> 6. ed. São Paulo: Pearson; Porto Alegre: Bookman, 2021.
+    </li>
+    <li>
+      WIRESHARK FOUNDATION. <strong>Wireshark user’s guide.</strong> Disponível em: <a href="https://www.wireshark.org/docs/wsug_html_chunked/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">wireshark.org/docs</a>. Acesso em: 17 dez. 2026.
+    </li>
+  </ul>
+
+  <h3 style="color: #4cd2ff; margin-bottom: 10px;">Tecnologias e documentações</h3>
+  <ul class="nota wiki-texto" style="margin-left: 20px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px;">
+    <li>
+      <strong>Python:</strong> Python Software Foundation — documentação oficial e módulo <code>socket</code> (<code>AF_PACKET</code>). <a href="https://docs.python.org/3/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">docs.python.org</a>
+    </li>
+    <li>
+      <strong>FastAPI e Uvicorn:</strong> framework web/API e servidor ASGI utilizados no backend. <a href="https://fastapi.tiangolo.com/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">fastapi.tiangolo.com</a>
+    </li>
+    <li>
+      <strong>Scapy:</strong> biblioteca de captura e manipulação de pacotes de rede (Windows). <a href="https://scapy.readthedocs.io/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">scapy.readthedocs.io</a>
+    </li>
+    <li>
+      <strong>Npcap:</strong> driver de captura de pacotes para Windows. <a href="https://npcap.com/guide/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">npcap.com/guide</a>
+    </li>
+    <li>
+      <strong>SQLite:</strong> banco de dados embarcado e modo WAL (<em>Write-Ahead Logging</em>). <a href="https://www.sqlite.org/docs.html" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">sqlite.org/docs</a>
+    </li>
+    <li>
+      <strong>PyInstaller:</strong> ferramenta para empacotamento e geração do executável. <a href="https://pyinstaller.org/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">pyinstaller.org</a>
+    </li>
+  </ul>
+
+  <h3 style="color: #4cd2ff; margin-bottom: 10px;">Padrões de rede e DNS</h3>
+  <ul class="nota wiki-texto" style="margin-left: 20px; display: flex; flex-direction: column; gap: 8px;">
+    <li>
+      <strong>IANA:</strong> <em>Service Name and Transport Protocol Port Number Registry</em> (base para associação de portas e serviços na Wiki). <a href="https://www.iana.org/assignments/service-names-port-numbers/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">iana.org</a>
+    </li>
+    <li>
+      <strong>IETF (RFCs):</strong> especificações fundamentais — RFC 791 (IPv4), RFC 793 (TCP), RFC 768 (UDP), RFC 1035 (DNS) e RFC 1122 (Modelo TCP/IP). <a href="https://www.rfc-editor.org/" target="_blank" rel="noopener noreferrer" style="color: #4cd2ff;">rfc-editor.org</a>
+    </li>
+    <li>
+      <strong>ISO/IEC 7498-1:</strong> norma do Modelo OSI (camadas L1–L7) usada na legenda e categorização da Wiki.
+    </li>
+    <li>
+      <strong>Cloudflare (1.1.1.1) e Google Public DNS (8.8.8.8):</strong> resolvedores públicos utilizados como reserva na consulta reversa de nomes.
+    </li>
+  </ul>
+</div>
+</html>
+
+

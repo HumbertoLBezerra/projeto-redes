@@ -1,213 +1,80 @@
 <!doctype html>
+<!--
+  index.html - página inicial (rota "/").
+  Liga com: /estilo.css (visual), /comum.js (menu lateral e funções) e a API /capture/status e
+  /statistics (só para mostrar o estado e os totais). Os textos de "Como usar" são fixos: se uma
+  função do programa mudar, atualize-os aqui.
+-->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TrafficGuard</title>
-<style>
-  :root { --fundo:#0e141b; --painel:#17212b; --borda:#263442; --texto:#e6edf3; --fraco:#8b9bab; --destaque:#38bdf8; --ok:#34d399; --erro:#f87171; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--fundo); color:var(--texto); font:14px system-ui,sans-serif; }
-  main { max-width:1200px; margin:auto; padding:16px; display:grid; gap:16px; }
-  header, .controles { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-  header { justify-content:space-between; }
-  h1 { margin:0; font-size:22px; } h2 { margin:0 0 12px; font-size:15px; }
-  section, .cartao { background:var(--painel); border:1px solid var(--borda); border-radius:10px; padding:14px; min-width:0; }
-  select, input, button, .botao { font:inherit; padding:8px 12px; border-radius:7px; border:1px solid var(--borda); background:var(--fundo); color:var(--texto); text-decoration:none; }
-  button, .botao { cursor:pointer; }
-  button.primario { background:var(--destaque); color:#06202e; border:0; font-weight:600; }
-  button:disabled { opacity:.4; cursor:default; }
-  #interface { flex:1; min-width:200px; }
-  #estado { color:var(--fraco); } #estado.ativo { color:var(--ok); }
-  #aviso { color:var(--erro); } #aviso:empty { display:none; }
-  .grade { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
-  .cartao small { color:var(--fraco); } .cartao strong { display:block; font-size:28px; margin-top:4px; }
-  svg { width:100%; height:110px; display:block; }
-  .barra { margin-bottom:9px; }
-  .barra div { display:flex; justify-content:space-between; gap:8px; overflow-wrap:anywhere; }
-  .barra span.trilho { display:block; height:6px; background:var(--fundo); border-radius:3px; margin-top:3px; }
-  .barra span.trilho span { display:block; height:100%; background:var(--destaque); border-radius:3px; }
-  .rolagem { overflow:auto; max-height:460px; margin-top:12px; }
-  table { width:100%; border-collapse:collapse; white-space:nowrap; }
-  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--borda); }
-  th { position:sticky; top:0; background:var(--painel); color:var(--fraco); font-weight:500; }
-</style>
+<title>Início - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
+<nav></nav>
 <main>
-  <header>
-    <h1>TrafficGuard</h1>
-    <span id="estado">Conectando...</span>
-  </header>
-
-  <section class="controles">
-    <select id="interface" aria-label="Interface de rede"></select>
-    <button id="iniciar" class="primario">Iniciar captura</button>
-    <button id="parar" disabled>Parar</button>
-  </section>
-  <div id="aviso" role="alert"></div>
-
-  <div class="grade">
-    <div class="cartao"><small>Pacotes no banco</small><strong id="total">0</strong></div>
-    <div class="cartao"><small>Volume total</small><strong id="volume">0 B</strong></div>
-    <div class="cartao"><small>Pacotes nesta captura</small><strong id="sessao">0</strong></div>
-    <div class="cartao"><small>Pacotes por segundo</small><strong id="taxa">0</strong></div>
-  </div>
-
-  <section>
-    <h2>Tráfego no último minuto (pacotes/s)</h2>
-    <svg viewBox="0 0 600 100" preserveAspectRatio="none">
-      <polyline id="linha" fill="none" stroke="#38bdf8" stroke-width="2" vector-effect="non-scaling-stroke"/>
-    </svg>
-  </section>
-
-  <div class="grade">
-    <section><h2>Protocolos</h2><div id="protocolos"></div></section>
-    <section><h2>Principais origens</h2><div id="origens"></div></section>
-    <section><h2>Principais destinos</h2><div id="destinos"></div></section>
-  </div>
-
-  <section>
-    <h2>Últimos pacotes</h2>
-    <div class="controles">
-      <input id="f-origem" placeholder="IP de origem">
-      <input id="f-destino" placeholder="IP de destino">
-      <select id="f-protocolo" aria-label="Protocolo">
-        <option value="">Todos os protocolos</option>
-        <option>TCP</option><option>UDP</option><option>ICMP</option><option>OUTRO</option>
-      </select>
-      <a id="exportar" class="botao" href="/export">Exportar log (origem e protocolo)</a>
+<section class="destaque">
+  <div>
+    <h3>Captura de tráfego de rede</h3>
+    <h1>Captura, identifica e registra o tráfego da sua rede</h1>
+    <p style="margin-top:12px">O Wyrmwatch lê os pacotes que passam pela máquina, separa <b>protocolo</b> (o que está no pacote) de <b>serviço</b> (o que a porta indica), aprende os nomes pelas respostas DNS e guarda o histórico em um banco que soma os pacotes de cada conversa (mesma origem, destino, protocolo e portas) em uma linha, com horário de início e de fim.</p>
+    <div class="linha-acoes">
+      <a class="botao primario" href="/painel">Abrir o painel</a>
+      <a class="botao" href="/arquivos">Consultar logs</a>
     </div>
-    <div class="rolagem">
-      <table>
-        <thead><tr><th>Data e hora</th><th>Origem</th><th>Destino</th><th>Protocolo</th><th>Bytes</th><th>Resumo</th></tr></thead>
-        <tbody id="pacotes"></tbody>
-      </table>
-    </div>
-  </section>
+  </div>
+  <img class="mascote" src="/img/dragao-rede.png" alt="Mascote do Wyrmwatch, um dragão com símbolos de rede">
+</section>
+
+<div class="grade">
+  <div class="kpi"><small>Captura</small><div style="margin-top:8px"><span id="estado">Consultando...</span></div></div>
+  <div class="kpi azul"><small>Pacotes na captura atual ou última</small><strong id="da-captura">-</strong></div>
+  <div class="kpi"><small>Total no banco</small><strong id="do-banco">-</strong></div>
+  <div class="kpi"><small>Tamanho do banco</small><strong id="banco">-</strong></div>
+</div>
+
+<div class="secao"><h2>Como usar</h2></div>
+<ol class="passos">
+  <li><b>Escolha a interface</b>No <a href="/painel">Painel</a>, selecione a placa de rede e, se quiser, os filtros. O banco agrupa os pacotes de cada conversa (mesmos endereços, protocolo e portas) em um só registro.</li>
+  <li><b>Aplique filtros</b>Opcional: grave só os protocolos e serviços marcados, um IP ou uma porta. Os filtros valem só para o que vai ser gravado.</li>
+  <li><b>Inicie a captura</b>Clique em Iniciar captura e acompanhe os números no Painel.</li>
+  <li><b>Consulte e baixe</b>Em Logs você busca, filtra e pagina os registros no navegador e só baixa o arquivo depois de conferir o tamanho.</li>
+</ol>
+
+<div class="secao"><h2>Para onde ir</h2></div>
+<div class="grade">
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/></svg><a href="/painel">Painel</a></h2><p>Controla a captura, aplica filtros e mostra totais, gráficos e os últimos registros.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg><a href="/terminal">Terminal</a></h2><p>Executa comandos no computador do programa, em tempo real.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/></svg><a href="/arquivos">Logs</a></h2><p>Consulta online com busca, filtros e paginação, download com aviso de tamanho e limpeza.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .5-1 1.2-1 2.2"/><path d="M12 17v.01"/></svg><a href="/ajuda">Ajuda</a></h2><p>Guia de utilização do programa e consulta de protocolos, serviços e conceitos de redes.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01"/></svg><a href="/sobre">Sobre</a></h2><p>O projeto, a instituição, a equipe e os contatos.</p></section>
+</div>
+
+<details>
+  <summary>Bom saber</summary>
+  <ul>
+    <li><b>Serviços</b> como HTTPS e DNS são identificados pela porta, portanto são uma indicação, não uma prova.</li>
+    <li><b>Nomes:</b> o programa aprende o nome de um IP quando vê a resposta DNS passar pela rede. Quando não vê, pode consultar o nome reverso em um servidor externo (Cloudflare ou Google); nesse caso os IPs públicos capturados são enviados a ele. Dá para desligar no Painel.</li>
+    <li><b>Espaço:</b> o banco guarda uma linha por conversa, e não por pacote, e não guarda o conteúdo dos pacotes; por isso ocupa pouco espaço. Ao atingir o limite escolhido, a captura para e nada é apagado.</li>
+    <li><b>Perdidos:</b> no Linux o painel mostra quantos pacotes o sistema descartou; em outros sistemas esse número não está disponível.</li>
+    <li><b>Acesso pela rede:</b> ao iniciar, deixe o IP em branco para usar só nesta máquina. Com um IP de rede, é exigida uma senha. A conexão é HTTP, sem criptografia; pela internet, prefira um túnel: <code>ssh -L 8000:127.0.0.1:8000 usuario@servidor</code></li>
+    <li><b>Terminal de comandos:</b> só vem ligado quando você acessa a partir da própria máquina. Para liberar para a rede, inicie com <code>--terminal-remoto</code>.</li>
+  </ul>
+</details>
 </main>
+<script src="/comum.js"></script>
 <script>
-const $ = id => document.getElementById(id);
-const historico = Array(60).fill(0);
-let anterior = null;
-
-async function api(url, opcoes) {
-  const r = await fetch(url, opcoes);
-  const dados = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(dados.detail || "Erro " + r.status);
-  return dados;
-}
-
-// textContent evita que dados capturados sejam interpretados como HTML
-function criar(tag, texto, classe) {
-  const e = document.createElement(tag);
-  if (texto !== undefined) e.textContent = texto;
-  if (classe) e.className = classe;
-  return e;
-}
-
-function tamanho(b) {
-  const u = ["B", "KB", "MB", "GB"];
-  let i = 0;
-  while (b >= 1024 && i < 3) { b /= 1024; i++; }
-  return b.toFixed(i ? 1 : 0) + " " + u[i];
-}
-
-function barras(id, itens, campo) {
-  const maximo = Math.max(1, ...itens.map(i => i.quantidade));
-  $(id).replaceChildren(...itens.map(item => {
-    const caixa = criar("div", undefined, "barra");
-    const topo = criar("div");
-    topo.append(criar("span", item[campo] ?? "-"), criar("b", item.quantidade));
-    const trilho = criar("span", undefined, "trilho");
-    const valor = criar("span");
-    valor.style.width = (item.quantidade / maximo * 100) + "%";
-    trilho.append(valor);
-    caixa.append(topo, trilho);
-    return caixa;
-  }));
-  if (!itens.length) $(id).textContent = "Sem dados ainda.";
-}
-
-function filtros(nomes) {
-  const p = new URLSearchParams();
-  for (const n of nomes) {
-    const v = $("f-" + n).value.trim();
-    if (v) p.set(n, v);
-  }
-  return p;
-}
-
-async function atualizar() {
-  const consulta = filtros(["origem", "destino", "protocolo"]);
-  $("exportar").href = "/export?" + filtros(["origem", "protocolo"]);
-  try {
-    const [status, est, pacotes] = await Promise.all([
-      api("/capture/status"), api("/statistics"), api("/packets?" + consulta)
-    ]);
-    $("estado").textContent = status.parando ? "Parando..." : status.capturando ? "● Capturando" : "Parado";
-    $("estado").className = status.capturando ? "ativo" : "";
-    $("iniciar").disabled = status.capturando;
-    $("parar").disabled = !status.capturando || status.parando;
-    if (status.erro) $("aviso").textContent = "Erro na captura: " + status.erro;
-
-    $("total").textContent = est.total_pacotes.toLocaleString("pt-BR");
-    $("volume").textContent = tamanho(est.volume_bytes);
-    $("sessao").textContent = status.pacotes_capturados.toLocaleString("pt-BR");
-
-    const agora = performance.now();
-    const taxa = anterior ? Math.max(0, (est.total_pacotes - anterior.total) / ((agora - anterior.t) / 1000)) : 0;
-    anterior = { total: est.total_pacotes, t: agora };
-    $("taxa").textContent = Math.round(taxa);
-    historico.push(taxa); historico.shift();
-    const pico = Math.max(1, ...historico);
-    $("linha").setAttribute("points", historico.map((v, i) => `${i / 59 * 600},${96 - v / pico * 90}`).join(" "));
-
-    barras("protocolos", est.protocolos, "protocolo");
-    barras("origens", est.principais_origens, "origem");
-    barras("destinos", est.principais_destinos, "destino");
-
-    $("pacotes").replaceChildren(...pacotes.map(p => {
-      const tr = criar("tr");
-      const data = new Date(p.momento * 1000).toLocaleString("pt-BR");
-      for (const v of [data, p.origem, p.destino, p.protocolo, p.tamanho, p.resumo]) tr.append(criar("td", v ?? "-"));
-      return tr;
-    }));
-  } catch (e) {
-    $("estado").textContent = "Sem resposta do servidor";
-    $("estado").className = "";
-    anterior = null;
-  }
-}
-
-async function carregarInterfaces() {
-  try {
-    const { interfaces } = await api("/interfaces");
-    $("interface").replaceChildren(...interfaces.map(i => {
-      const o = criar("option", `${i.nome} (${i.ip || "sem IP"})`);
-      o.value = i.identificador;
-      return o;
-    }));
-  } catch (e) {
-    $("aviso").textContent = "Não foi possível listar as interfaces: " + e.message;
-  }
-}
-
-async function comando(url) {
-  $("aviso").textContent = "";
-  try { await api(url, { method: "POST" }); }
-  catch (e) { $("aviso").textContent = e.message; }
-}
-
-$("iniciar").onclick = () => comando("/capture/start?interface=" + encodeURIComponent($("interface").value));
-$("parar").onclick = () => comando("/capture/stop");
-
-async function ciclo() {
-  await atualizar();
-  setTimeout(ciclo, 1000);
-}
-carregarInterfaces();
-ciclo();
+// atualiza o estado da captura e os totais a cada 2 segundos
+repetir(async () => {
+  const [s, e] = await Promise.all([api("/capture/status"), api("/statistics")]);
+  mostrarEstado(s);
+  $("banco").textContent = tamanho(s.banco_bytes);
+  $("da-captura").textContent = numero(e.captura ? e.captura.total_pacotes : 0);
+  $("do-banco").textContent = numero(e.total_pacotes);
+}, 2000);
 </script>
 </body>
 </html>

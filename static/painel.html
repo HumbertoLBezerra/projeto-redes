@@ -1,0 +1,223 @@
+<!doctype html>
+<!--
+  painel.html - controle e acompanhamento da captura (rota "/painel").
+  Liga com: /estilo.css, /comum.js e a API: /interfaces, /protocolos, /capture/start|stop|status,
+  /statistics (totais), /dns (nomes) e /packets (últimos registros).
+  A tela junta o desenho antigo (tudo visível, sem trocar de visão: configuração, captura atual e
+  total no banco) com gráficos novos. Os filtros daqui (protocolo, serviço, IP, porta) decidem o que é GRAVADO; os filtros da tabela
+  "Últimos registros" só escolhem o que aparece na tela.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<nav></nav>
+<main>
+<header class="topo">
+  <div><h1>Painel <span id="estado">Conectando...</span></h1><p>Controle a captura e acompanhe o que está sendo gravado.</p></div>
+  <div class="acoes"><button id="iniciar" class="primario">Iniciar captura</button><button id="parar" disabled>Parar</button></div>
+</header>
+<div id="aviso" role="alert"></div>
+
+<section>
+  <h2>Configuração da captura</h2>
+  <div class="campos largos">
+    <label>Interface de rede<select id="interface"></select></label>
+    <label>Limite do banco (MB, 0 = sem)<input id="limite_mb" type="number" min="0" value="500"></label>
+    <label>Nomes DNS (consulta reversa)<select id="dns"><option value="cloudflare">Cloudflare (1.1.1.1)</option><option value="google">Google (8.8.8.8)</option><option value="desligado">Desligado</option></select></label>
+    <label>Somente o IP<input id="ip" placeholder="qualquer"></label>
+    <label>Somente a porta<input id="porta" type="number" min="1" max="65535" placeholder="qualquer"></label>
+    <label>Ignorar a porta<input id="ignorar_porta" type="number" min="0" max="65535" value="8000" title="A porta deste painel, para não capturar a si mesmo"></label>
+    <label>Cópias idênticas<select id="sem_duplicados"><option value="false">Só contar</option><option value="true">Descartar</option></select></label>
+  </div>
+  <div class="explica"><b>O que são cópias idênticas?</b> É o mesmo pacote lido duas vezes com menos de 200 microssegundos de diferença, o que acontece, por exemplo, quando a placa de rede e uma interface virtual entregam a mesma cópia. <b>Só contar</b> grava tudo e apenas informa quantas eram cópias; <b>Descartar</b> não grava as cópias, para não contar o mesmo tráfego duas vezes. Uma retransmissão de verdade chega bem depois e nunca é tratada como cópia.</div>
+  <div style="margin-top:16px">
+    <h3>Protocolos, do pacote <small id="resumo-protocolo">(todos)</small></h3>
+    <div id="protocolo" class="etiquetas"></div>
+  </div>
+  <div style="margin-top:14px">
+    <h3>Serviços, pela porta <small id="resumo-servico">(todos)</small></h3>
+    <div id="servico" class="etiquetas"></div>
+  </div>
+  <p class="nota" id="situacao-dns"></p>
+  <p class="nota">Estes campos decidem o que é <b>gravado</b>. Os filtros da tabela "Últimos registros", mais abaixo, só escolhem o que aparece na tela.</p>
+</section>
+
+<div class="secao"><h2 id="titulo-captura">Captura atual</h2><small id="periodo"></small></div>
+<div class="grade seis">
+  <div class="kpi"><small>Pacotes</small><strong id="c-total">0</strong></div>
+  <div class="kpi"><small>Tráfego</small><strong id="c-volume">0 B</strong></div>
+  <div class="kpi"><small>Duração</small><strong id="duracao">-</strong></div>
+  <div class="kpi azul"><small>Pacotes por segundo agora</small><strong id="taxa">0</strong></div>
+  <div class="kpi"><small>Perdidos pelo sistema</small><strong id="perdas">-</strong><span class="sub" id="perdas-nota"></span></div>
+  <div class="kpi"><small>Cópias idênticas</small><strong id="duplicados">0</strong><span class="sub">na janela de 200 µs</span></div>
+</div>
+<section>
+  <div class="cab-grafico"><h2>Pacotes por segundo no último minuto</h2><b id="taxa-pico" class="mudo"></b></div>
+  <canvas id="grafico-taxa" class="grafico" height="170"></canvas>
+</section>
+<div class="grade quatro">
+  <section><h3>Protocolos <small>(do pacote)</small></h3><div id="c-protocolos"></div></section>
+  <section><h3>Serviços <small>(deduzidos da porta)</small></h3><div id="c-servicos"></div></section>
+  <section><h3>Principais origens</h3><div id="c-origens"></div></section>
+  <section><h3>Principais destinos</h3><div id="c-destinos"></div></section>
+</div>
+
+<div class="secao"><h2>Total no banco</h2><small>todas as capturas salvas</small></div>
+<div class="grade tres">
+  <div class="kpi"><small>Pacotes</small><strong id="g-total">0</strong></div>
+  <div class="kpi"><small>Tráfego</small><strong id="g-volume">0 B</strong></div>
+  <div class="kpi"><small>Tamanho do banco</small><strong id="banco">0 B</strong></div>
+</div>
+<div class="grade quatro">
+  <section><h3>Protocolos <small>(do pacote)</small></h3><div id="g-protocolos"></div></section>
+  <section><h3>Serviços <small>(deduzidos da porta)</small></h3><div id="g-servicos"></div></section>
+  <section><h3>Principais origens</h3><div id="g-origens"></div></section>
+  <section><h3>Principais destinos</h3><div id="g-destinos"></div></section>
+</div>
+
+<section>
+  <div class="secao" style="margin:0 0 4px"><h2>Últimos registros</h2><small>só o que aparece nesta tabela; não muda o que é gravado</small></div>
+  <div class="campos" style="margin-top:12px">
+    <input id="f-origem" placeholder="IP de origem" aria-label="IP de origem">
+    <input id="f-destino" placeholder="IP de destino" aria-label="IP de destino">
+  </div>
+  <div style="margin-top:16px">
+    <h3>Protocolos <small id="resumo-f-protocolo">(todos)</small></h3>
+    <div id="f-protocolo" class="etiquetas"></div>
+  </div>
+  <div style="margin-top:14px">
+    <h3>Serviços <small id="resumo-f-servico">(todos)</small></h3>
+    <div id="f-servico" class="etiquetas"></div>
+  </div>
+  <div class="rolagem"><table>
+    <thead><tr><th>Horário</th><th>Duração</th><th>Origem</th><th>Porta</th><th>Destino</th><th>Porta</th><th>Protocolo</th><th>Serviço</th><th>Pacotes</th><th>Bytes</th></tr></thead>
+    <tbody id="registros"></tbody>
+  </table></div>
+</section>
+</main>
+<script src="/comum.js"></script>
+<script>
+const historico = Array(60).fill(0);
+let anterior = null;
+const vazio = { total_pacotes: 0, volume_bytes: 0, protocolos: [], servicos: [], principais_origens: [], principais_destinos: [] };
+
+// acompanha o estado da captura, os contadores e o gráfico de pacotes por segundo
+repetir(async () => {
+  const s = await api("/capture/status");
+  mostrarEstado(s);
+  $("iniciar").disabled = s.capturando;
+  $("parar").disabled = !s.capturando || s.parando;
+  $("aviso").textContent = s.erro ? "Erro na captura: " + s.erro : (s.aviso || "");
+  $("perdas").textContent = s.perdidos === null ? "n/d" : numero(s.perdidos);
+  $("perdas-nota").textContent = s.perdidos === null ? "o sistema não informa nesta plataforma" : "descartados pelo sistema operacional";
+  $("duplicados").textContent = numero(s.duplicados || 0);
+  $("banco").textContent = tamanho(s.banco_bytes);
+
+  const agora = performance.now();
+  const taxa = anterior ? Math.max(0, (s.pacotes_capturados - anterior.n) / ((agora - anterior.t) / 1000)) : 0;
+  anterior = { n: s.pacotes_capturados, t: agora };
+  $("taxa").textContent = numero(Math.round(taxa));
+  historico.push(taxa); historico.shift();
+  desenharArea($("grafico-taxa"), historico, "#4cd2ff");
+  $("taxa-pico").textContent = "pico " + numero(Math.round(Math.max(...historico))) + "/s";
+}, 1000);
+
+// preenche os cartões e os gráficos de um bloco de totais (c = captura atual, g = banco todo)
+function resumo(prefixo, r) {
+  $(prefixo + "-total").textContent = numero(r.total_pacotes);
+  $(prefixo + "-volume").textContent = tamanho(r.volume_bytes);
+  rosca(prefixo + "-protocolos", r.protocolos, "protocolo");
+  rosca(prefixo + "-servicos", r.servicos, "servico");
+  barras(prefixo + "-origens", r.principais_origens, "origem");
+  barras(prefixo + "-destinos", r.principais_destinos, "destino");
+}
+
+repetir(async () => {
+  const [s, e] = await Promise.all([api("/capture/status"), api("/statistics")]);
+  // enquanto a nova captura inicia, o banco ainda descreve a anterior
+  const c = s.capturando && !s.pronto ? null : e.captura;
+  $("titulo-captura").textContent = s.capturando || !c ? "Captura atual" : "Última captura";
+  resumo("c", c || vazio);
+  resumo("g", e);
+  const fim = c && (s.capturando ? Date.now() * 1000 : c.fim_us);
+  $("periodo").textContent = c ? `iniciada em ${dia(c.inicio_us)} às ${horario(c.inicio_us).slice(0, 8)}` : "";
+  $("duracao").textContent = c && fim ? duracao((fim - c.inicio_us) / 1e6) : "-";
+}, 2000);
+
+// situação do DNS: quantos IPs já têm nome e se o servidor respondeu
+repetir(async () => {
+  const d = await api("/dns");
+  if (document.activeElement !== $("dns")) $("dns").value = d.servidor;
+  $("situacao-dns").textContent = d.servidor === "desligado" ? "Consulta reversa desligada: nenhum IP é enviado a servidores externos. Os nomes vistos nas respostas DNS continuam sendo aprendidos."
+    : `${numero(d.com_nome)} IPs com nome, ${numero(d.pendentes)} aguardando, ${numero(d.alterados)} mudaram nesta captura.`
+      + (d.sem_resposta ? " O servidor não respondeu na última tentativa." : "") + (d.erro ? " Erro: " + d.erro : "")
+      + " Os IPs públicos sem nome são enviados ao servidor escolhido.";
+}, 2000);
+
+// tabela dos últimos registros, com os filtros de tela
+repetir(async () => {
+  const p = new URLSearchParams();
+  for (const n of ["origem", "destino"]) if ($("f-" + n).value.trim()) p.set(n, $("f-" + n).value.trim());
+  for (const n of ["protocolo", "servico"]) if (marcados("f-" + n).length) p.set(n, marcados("f-" + n).join(","));
+  const registros = await api("/packets?" + p);
+  let diaAtual;
+  const linhas = [];
+  for (const r of registros) {
+    if (dia(r.momento_us) !== diaAtual) {
+      diaAtual = dia(r.momento_us);
+      const cabecalho = criar("tr", undefined, "dia"), celula = criar("td", diaAtual);
+      celula.colSpan = 10;
+      cabecalho.append(celula);
+      linhas.push(cabecalho);
+    }
+    const tr = criar("tr");
+    const proto = criar("td"), serv = criar("td");
+    proto.append(pilula(r.protocolo, "pill"));
+    if (r.servico) serv.append(pilula(r.servico, "pill serv")); else serv.textContent = "-";
+    if (r.agrupado) tr.title = `${numero(r.pacotes)} pacotes agrupados entre ${horario(r.momento_us)} e ${horario(r.fim_us)}`;
+    tr.append(criar("td", horario(r.momento_us)), criar("td", duracaoRegistro(r.momento_us, r.fim_us)), criar("td", comNome(r.origem, r.nome_origem) ?? "-"), criar("td", r.porta_origem ?? "-"),
+              criar("td", comNome(r.destino, r.nome_destino) ?? "-"), criar("td", r.porta_destino ?? "-"), proto, serv,
+              criar("td", r.agrupado ? numero(r.pacotes) + " (agrupado)" : r.pacotes), celulaBytes(r.tamanho));
+    linhas.push(tr);
+  }
+  if (!linhas.length) { const td = criar("td", "Nenhum registro ainda. Inicie uma captura.", "vazio"), tr = criar("tr"); td.colSpan = 10; tr.append(td); linhas.push(tr); }
+  $("registros").replaceChildren(...linhas);
+}, 2000);
+
+// envia um comando (iniciar/parar) ao servidor e mostra o erro, se houver
+async function comando(url) {
+  $("aviso").textContent = "";
+  try { await api(url, { method: "POST" }); }
+  catch (e) { $("aviso").textContent = e.message; }
+}
+
+$("iniciar").onclick = () => {
+  const p = new URLSearchParams();
+  for (const n of ["interface", "ip", "porta", "ignorar_porta", "limite_mb", "sem_duplicados"]) if ($(n).value.trim()) p.set(n, $(n).value.trim());
+  for (const n of ["protocolo", "servico"]) if (marcados(n).length) p.set(n, marcados(n).join(","));
+  if (!p.has("ignorar_porta")) p.set("ignorar_porta", "0");
+  historico.fill(0);
+  anterior = null;
+  comando("/capture/start?" + p);
+};
+$("parar").onclick = () => comando("/capture/stop");
+$("dns").onchange = () => { comando("/dns?servidor=" + $("dns").value); $("dns").blur(); };
+
+opcoesDeProtocolo("protocolo", "servico");
+opcoesDeProtocolo("f-protocolo", "f-servico");
+api("/interfaces").then(({ interfaces }) => {
+  $("interface").replaceChildren(...interfaces.map(i => {
+    const o = criar("option", `${i.nome} (${i.ip || "sem IP"})`);
+    o.value = i.identificador;
+    return o;
+  }));
+}).catch(e => $("aviso").textContent = "Não foi possível listar as interfaces: " + e.message);
+</script>
+</body>
+</html>

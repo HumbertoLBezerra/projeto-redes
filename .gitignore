@@ -10,3 +10,6 @@ __pycache__/
 *.db-journal
 .env
 logs/
+build/
+dist/
+*.spec

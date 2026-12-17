@@ -1,0 +1,234 @@
+
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajuda - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
+
+<style>
+  .wiki-grade {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: 14px;
+  }
+
+  .wiki-grade .card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .wiki-grade h2 {
+    color: #4cd2ff;
+    margin-bottom: 10px;
+  }
+
+  #busca-wiki {
+    width: 100%;
+    padding: 14px;
+    margin: 12px 0;
+    border: 1px solid #354052;
+    border-radius: 8px;
+    background: #171c25;
+    color: #ffffff;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  .wiki-texto {
+    line-height: 1.7;
+  }
+</style>
+</head>
+
+<body>
+<nav></nav>
+
+<main>
+
+<section class="destaque">
+  <div>
+    <h3>Central de ajuda</h3>
+    <h1>Ajuda e Wiki</h1>
+    <p style="margin-top:10px">
+      Conheça as funcionalidades do Wyrmwatch e entenda
+      os protocolos e serviços presentes no tráfego
+      da sua rede.
+    </p>
+  </div>
+  <img class="mascote"
+       src="/img/dragao-notebook.png"
+       alt="Mascote do Wyrmwatch">
+</section>
+
+<div class="secao">
+  <h2>Como utilizar o Wyrmwatch</h2>
+</div>
+
+<div class="wiki-grade">
+
+  <div class="card">
+    <h2>Início</h2>
+    <p class="nota wiki-texto">
+      Veja o estado da captura, os totais e os
+      atalhos para as outras páginas.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Painel</h2>
+    <p class="nota wiki-texto">
+      Selecione uma interface de rede, inicie a captura
+      e acompanhe as estatísticas e gráficos do tráfego.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Terminal</h2>
+    <p class="nota wiki-texto">
+      Utilize os comandos de rede disponíveis
+      para auxiliar na análise e no diagnóstico.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Logs</h2>
+    <p class="nota wiki-texto">
+      Consulte os registros armazenados,
+      utilizando os recursos de busca e filtragem.
+    </p>
+  </div>
+
+</div>
+
+<div class="secao">
+  <h2>Conceitos básicos de redes</h2>
+</div>
+
+<div class="wiki-grade">
+
+  <div class="card">
+    <h2>Pacotes</h2>
+    <p class="nota wiki-texto">
+      São unidades de dados transmitidas pela rede.
+      Podem conter informações sobre origem, destino
+      e conteúdo da comunicação.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Endereço IP</h2>
+    <p class="nota wiki-texto">
+      Identifica uma interface de rede e permite
+      a comunicação entre dispositivos.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Portas</h2>
+    <p class="nota wiki-texto">
+      São identificadores numéricos utilizados
+      por protocolos de transporte, como TCP e UDP,
+      para direcionar comunicações aos serviços.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Protocolos</h2>
+    <p class="nota wiki-texto">
+      São regras que definem como os dispositivos
+      trocam informações pela rede.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Serviços</h2>
+    <p class="nota wiki-texto">
+      São funcionalidades oferecidas pela rede.
+      O Wyrmwatch utiliza as portas para sugerir
+      qual serviço está associado à comunicação.
+    </p>
+  </div>
+
+</div>
+
+<div class="secao">
+  <h2>Wiki de protocolos e serviços</h2>
+</div>
+
+<p class="nota">
+  Pesquise pelo nome, número da porta ou descrição.
+  A identificação de serviços pela porta é uma
+  indicação, não uma confirmação.
+</p>
+
+<input type="search"
+       id="busca-wiki"
+       aria-label="Pesquisar protocolos e serviços"
+       placeholder="Pesquisar... Ex.: TCP, HTTPS, 443">
+
+<div class="secao">
+  <h2>Protocolos</h2>
+</div>
+
+<div class="wiki-grade" id="wiki-protocolos"></div>
+
+<div class="secao">
+  <h2>Serviços</h2>
+</div>
+
+<div class="wiki-grade" id="wiki-servicos"></div>
+
+<div class="secao">
+  <h2>Legenda das camadas</h2>
+</div>
+
+<div class="card legenda-camadas">
+  <div class="legenda-bloco">
+    <span class="legenda-titulo">Modelo TCP/IP (tag no topo):</span>
+    <span class="tag tag-aplicacao tem-dica" data-dica="Aplicação">Aplicação</span>
+    <span class="tag tag-transporte tem-dica" data-dica="Transporte">Transporte</span>
+    <span class="tag tag-internet tem-dica" data-dica="Internet">Internet</span>
+    <span class="tag tag-acesso tem-dica" data-dica="Acesso à Rede">Acesso à Rede</span>
+  </div>
+
+  <div class="legenda-bloco">
+    <span class="legenda-titulo">Modelo OSI (rodapé, L2–L7):</span>
+    <span class="tag tag-aplicacao tem-dica" data-dica="L7 Aplicação">L7 Aplicação</span>
+    <span class="tag tag-aplicacao tem-dica" data-dica="L6 Apresentação">L6 Apresentação</span>
+    <span class="tag tag-aplicacao tem-dica" data-dica="L5 Sessão">L5 Sessão</span>
+    <span class="tag tag-transporte tem-dica" data-dica="L4 Transporte">L4 Transporte</span>
+    <span class="tag tag-internet tem-dica" data-dica="L3 Rede">L3 Rede</span>
+    <span class="tag tag-acesso tem-dica" data-dica="L2 Enlace">L2 Enlace</span>
+  </div>
+
+  <p class="legenda-nota">
+    A camada L1 (Física) não é exibida porque atua em nível de hardware, na transmissão bruta de bits pelo meio físico.
+  </p>
+  <p class="legenda-nota">
+    Alguns protocolos aparecem com mais de uma tag OSI porque exercem funções em camadas diferentes (por exemplo: ARP e L2TP entre Enlace e Rede; QUIC entre Aplicação e Transporte; HTTPS, DNS-TLS e VPNs entre Aplicação e Apresentação; SIP e NetBIOS entre Aplicação e Sessão).
+  </p>
+</div>
+
+<div class="secao">
+  <h2>Uso responsável</h2>
+</div>
+
+<div class="card">
+  <p class="nota wiki-texto">
+    Utilize o Wyrmwatch apenas em redes e dispositivos
+    que você possui autorização para monitorar.
+    Respeite a privacidade e a segurança das
+    informações capturadas.
+  </p>
+</div>
+
+</main>
+
+<script src="/comum.js?v=3"></script>
+
+</body>
+
+</html>

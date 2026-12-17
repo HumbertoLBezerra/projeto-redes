@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  index.html - página inicial (rota "/").
+  Liga com: /estilo.css (visual), /comum.js (menu lateral e funções) e a API /capture/status e
+  /statistics (só para mostrar o estado e os totais). Os textos de "Como usar" são fixos: se uma
+  função do programa mudar, atualize-os aqui.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Início - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<nav></nav>
+<main>
+<section class="destaque">
+  <div>
+    <h3>Captura de tráfego de rede</h3>
+    <h1>Captura, identifica e registra o tráfego da sua rede</h1>
+    <p style="margin-top:12px">O Wyrmwatch lê os pacotes que passam pela máquina, separa <b>protocolo</b> (o que está no pacote) de <b>serviço</b> (o que a porta indica), aprende os nomes pelas respostas DNS e guarda o histórico em um banco que soma os pacotes de cada conversa (mesma origem, destino, protocolo e portas) em uma linha, com horário de início e de fim.</p>
+    <div class="linha-acoes">
+      <a class="botao primario" href="/painel">Abrir o painel</a>
+      <a class="botao" href="/arquivos">Consultar logs</a>
+    </div>
+  </div>
+  <img class="mascote" src="/img/dragao-rede.png" alt="Mascote do Wyrmwatch, um dragão com símbolos de rede">
+</section>
+
+<div class="grade">
+  <div class="kpi"><small>Captura</small><div style="margin-top:8px"><span id="estado">Consultando...</span></div></div>
+  <div class="kpi azul"><small>Pacotes na captura atual ou última</small><strong id="da-captura">-</strong></div>
+  <div class="kpi"><small>Total no banco</small><strong id="do-banco">-</strong></div>
+  <div class="kpi"><small>Tamanho do banco</small><strong id="banco">-</strong></div>
+</div>
+
+<div class="secao"><h2>Como usar</h2></div>
+<ol class="passos">
+  <li><b>Escolha a interface</b>No <a href="/painel">Painel</a>, selecione a placa de rede e, se quiser, os filtros. O banco agrupa os pacotes de cada conversa (mesmos endereços, protocolo e portas) em um só registro.</li>
+  <li><b>Aplique filtros</b>Opcional: grave só os protocolos e serviços marcados, um IP ou uma porta. Os filtros valem só para o que vai ser gravado.</li>
+  <li><b>Inicie a captura</b>Clique em Iniciar captura e acompanhe os números no Painel.</li>
+  <li><b>Consulte e baixe</b>Em Logs você busca, filtra e pagina os registros no navegador e só baixa o arquivo depois de conferir o tamanho.</li>
+</ol>
+
+<div class="secao"><h2>Para onde ir</h2></div>
+<div class="grade">
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/></svg><a href="/painel">Painel</a></h2><p>Controla a captura, aplica filtros e mostra totais, gráficos e os últimos registros.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg><a href="/terminal">Terminal</a></h2><p>Executa comandos no computador do programa, em tempo real.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/></svg><a href="/arquivos">Logs</a></h2><p>Consulta online com busca, filtros e paginação, download com aviso de tamanho e limpeza.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .5-1 1.2-1 2.2"/><path d="M12 17v.01"/></svg><a href="/ajuda">Ajuda</a></h2><p>Guia de utilização do programa e consulta de protocolos, serviços e conceitos de redes.</p></section>
+  <section class="atalho"><h2><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01"/></svg><a href="/sobre">Sobre</a></h2><p>O projeto, a instituição, a equipe e os contatos.</p></section>
+</div>
+
+<details>
+  <summary>Bom saber</summary>
+  <ul>
+    <li><b>Serviços</b> como HTTPS e DNS são identificados pela porta, portanto são uma indicação, não uma prova.</li>
+    <li><b>Nomes:</b> o programa aprende o nome de um IP quando vê a resposta DNS passar pela rede. Quando não vê, pode consultar o nome reverso em um servidor externo (Cloudflare ou Google); nesse caso os IPs públicos capturados são enviados a ele. Dá para desligar no Painel.</li>
+    <li><b>Espaço:</b> o banco guarda uma linha por conversa, e não por pacote, e não guarda o conteúdo dos pacotes; por isso ocupa pouco espaço. Ao atingir o limite escolhido, a captura para e nada é apagado.</li>
+    <li><b>Perdidos:</b> no Linux o painel mostra quantos pacotes o sistema descartou; em outros sistemas esse número não está disponível.</li>
+    <li><b>Acesso pela rede:</b> ao iniciar, deixe o IP em branco para usar só nesta máquina. Com um IP de rede, é exigida uma senha. A conexão é HTTP, sem criptografia; pela internet, prefira um túnel: <code>ssh -L 8000:127.0.0.1:8000 usuario@servidor</code></li>
+    <li><b>Terminal de comandos:</b> só vem ligado quando você acessa a partir da própria máquina. Para liberar para a rede, inicie com <code>--terminal-remoto</code>.</li>
+  </ul>
+</details>
+</main>
+<script src="/comum.js"></script>
+<script>
+// atualiza o estado da captura e os totais a cada 2 segundos
+repetir(async () => {
+  const [s, e] = await Promise.all([api("/capture/status"), api("/statistics")]);
+  mostrarEstado(s);
+  $("banco").textContent = tamanho(s.banco_bytes);
+  $("da-captura").textContent = numero(e.captura ? e.captura.total_pacotes : 0);
+  $("do-banco").textContent = numero(e.total_pacotes);
+}, 2000);
+</script>
+</body>
+</html>

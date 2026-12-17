@@ -1,0 +1,287 @@
+<!doctype html>
+<!--
+  arquivos.html - página Logs (rota "/arquivos").
+  Um único conjunto de filtros (busca, origem, destino, protocolos e serviços) vale para a consulta
+  online E para o download, para os dois sempre mostrarem a mesma coisa.
+  A paginação tem Primeira/Anterior/Próxima/Última e um campo para ir direto a uma página.
+  Atenção ao escrever eventos de teclado: um handler que devolve false cancela a digitação.
+  Liga com: /estilo.css, /comum.js e a API: /packets (página de registros), /packets-contagem
+  (total e tamanho estimado do log), /protocolos/usados (opções de filtro), /export (download),
+  /logs (arquivos salvos) e DELETE /packets (apagar tudo).
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logs - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<nav></nav>
+<main>
+<header class="topo">
+  <div><h1>Logs <span id="estado"></span></h1><p>Consulte os registros no navegador, filtre e só depois baixe o arquivo.</p></div>
+</header>
+<div id="aviso" role="alert"></div>
+
+<section id="visor">
+  <h2>1. Filtre os registros</h2>
+  <div class="campos">
+    <label class="largo">Buscar<input id="v-busca" placeholder="IP, nome, porta, protocolo ou serviço" aria-label="Busca"></label>
+    <label>IP de origem<input id="v-origem" placeholder="qualquer"></label>
+    <label>IP de destino<input id="v-destino" placeholder="qualquer"></label>
+  </div>
+  <div style="margin-top:16px">
+    <h3>Protocolos <small id="resumo-protocolo">(todos)</small></h3>
+    <div id="lista-protocolos" class="etiquetas"></div>
+  </div>
+  <div style="margin-top:14px">
+    <h3>Serviços, deduzidos da porta <small id="resumo-servico">(todos)</small></h3>
+    <div id="lista-servicos" class="etiquetas"></div>
+  </div>
+  <p class="nota">Passe o mouse sobre um protocolo ou serviço para ver o que ele é. Aparecem só os que já foram capturados, do mais ao menos usado. Sem nenhum marcado, entram todos. Marcando vários do mesmo tipo, entra qualquer um deles; marcando um protocolo e um serviço, entram só os registros que têm os dois.</p>
+  <div class="linha-acoes">
+    <button id="v-buscar" class="primario">Buscar</button>
+    <button id="v-limpar" type="button">Limpar filtros</button>
+    <label class="inline" style="margin-left:auto">Linhas por página
+      <select id="v-por-pagina" aria-label="Linhas por página"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label>
+  </div>
+</section>
+
+<section>
+  <div class="cab-grafico"><h2>Resultado</h2><b id="visor-total" class="mudo"></b></div>
+  <div class="rolagem"><table>
+    <thead><tr><th>Data e horário</th><th>Protocolo</th><th>Serviço</th><th>Origem</th><th>Destino</th><th>Duração</th><th>Pacotes</th><th>Bytes</th></tr></thead>
+    <tbody id="v-linhas"></tbody>
+  </table></div>
+  <div class="paginacao">
+    <div class="botoes"><button id="v-primeira" type="button">&laquo; Primeira</button><button id="v-anterior" type="button">&lsaquo; Anterior</button></div>
+    <div class="meio">
+      <span id="v-pagina"></span>
+      <label class="inline">Ir para a página <input id="v-ir" type="number" min="1" inputmode="numeric" placeholder="nº" aria-label="Número da página"></label>
+      <button id="v-ir-botao" type="button">Ir</button>
+    </div>
+    <div class="botoes"><button id="v-proxima" type="button">Próxima &rsaquo;</button><button id="v-ultima" type="button">Última &raquo;</button></div>
+  </div>
+  <p class="nota">A busca procura o texto em IP, nome, protocolo, serviço e portas; em bancos grandes pode demorar alguns segundos.</p>
+</section>
+
+<section>
+  <h2>2. Baixe o log (HTML ou texto)</h2>
+  <p>O arquivo usa exatamente os filtros acima. O <b>HTML</b> abre em qualquer navegador, com busca, filtros e páginas, sem precisar do Wyrmwatch. O <b>texto (.log)</b> é mais simples e serve para outros programas e para capturas muito grandes. Um log completo cresce rápido e pode chegar a vários gigabytes: <b>filtre antes de baixar</b>.</p>
+  <div id="aviso-tamanho" class="alerta" hidden></div>
+  <div class="linha-acoes">
+    <label class="inline">Formato
+      <select id="formato"><option value="html">HTML (abre no navegador)</option><option value="log">Texto (.log)</option></select></label>
+    <label class="inline"><input id="nomes" type="checkbox"> Incluir nomes DNS (o nome aparece junto do IP)</label>
+    <button id="gerar" class="primario" style="margin-left:auto">Gerar e baixar</button>
+  </div>
+</section>
+
+<section>
+  <h2>Logs salvos</h2>
+  <div class="rolagem"><table><thead><tr><th>Arquivo</th><th>Tamanho</th><th></th></tr></thead><tbody id="logs"></tbody></table></div>
+</section>
+
+<section class="destaque">
+  <div>
+    <h2>Apagar tudo</h2>
+    <p>Banco atual: <b id="banco">-</b> · <b id="do-banco">0</b> pacotes. Apaga todos os registros e os logs salvos; não dá para desfazer. Só funciona com a captura parada.</p>
+    <button id="apagar" class="perigo" disabled>Apagar todos os dados e logs</button>
+  </div>
+  <img class="mascote" src="/img/dragao-dormindo.png" alt="Mascote dormindo sobre um servidor">
+</section>
+</main>
+<script src="/comum.js"></script>
+<script>
+// protocolos e serviços marcados (são coisas diferentes, por isso dois conjuntos)
+const escolhidos = { protocolo: new Set(), servico: new Set() };
+let paginaAtual = 1, totalRegistros = 0, ultimaContagem = null;
+let esperaBusca;
+
+// carrega o estado da captura, o tamanho do banco e a lista de logs salvos
+async function carregar() {
+  const [s, logs, e] = await Promise.all([api("/capture/status"), api("/logs"), api("/statistics")]);
+  mostrarEstado(s);
+  $("banco").textContent = tamanho(s.banco_bytes);
+  $("do-banco").textContent = numero(e.total_pacotes);
+  $("apagar").disabled = s.capturando;
+  const linhas = logs.map(l => {
+    const tr = criar("tr"), nome = criar("td"), acao = criar("td");
+    const a = criar("a", l.nome);
+    a.href = "/logs/" + encodeURIComponent(l.nome);
+    nome.append(a);
+    const b = criar("button", "Apagar", "perigo");
+    b.onclick = () => confirm("Apagar " + l.nome + "?") && executar("/logs/" + encodeURIComponent(l.nome));
+    acao.append(b);
+    tr.append(nome, criar("td", tamanho(l.bytes)), acao);
+    return tr;
+  });
+  if (!logs.length) {
+    const td = criar("td", "Nenhum log salvo ainda. Use Gerar e baixar acima.", "vazio"), tr = criar("tr");
+    td.colSpan = 3; tr.append(td); linhas.push(tr);
+  }
+  $("logs").replaceChildren(...linhas);
+}
+
+// faz uma chamada DELETE (apagar log ou dados) e recarrega a página
+async function executar(url) {
+  $("aviso").textContent = "";
+  try { await api(url, { method: "DELETE" }); await carregar(); await mostrarPagina(1); }
+  catch (e) { $("aviso").textContent = e.message; }
+}
+
+// junta todos os filtros da tela (texto + protocolos + serviços marcados) em parâmetros de URL
+function filtros() {
+  const p = new URLSearchParams();
+  for (const [campo, nome] of [["v-busca", "busca"], ["v-origem", "origem"], ["v-destino", "destino"]])
+    if ($(campo).value.trim()) p.set(nome, $(campo).value.trim());
+  for (const tipo of ["protocolo", "servico"]) if (escolhidos[tipo].size) p.set(tipo, [...escolhidos[tipo]].join(","));
+  return p;
+}
+
+// busca o total e a página pedida de registros e desenha a tabela
+async function mostrarPagina(numeroPagina) {
+  const porPagina = Number($("v-por-pagina").value), p = filtros();
+  $("aviso").textContent = "";
+  try {
+    const contagem = await api("/packets-contagem?" + p);
+    totalRegistros = contagem.total;
+    const paginas = Math.max(1, Math.ceil(totalRegistros / porPagina));
+    paginaAtual = Math.min(Math.max(1, numeroPagina), paginas);   // aceita Infinity = última
+    p.set("limite", porPagina); p.set("pagina", paginaAtual);
+    const registros = await api("/packets?" + p);
+    const linhas = registros.map(r => {
+      const tr = criar("tr"), proto = criar("td"), serv = criar("td");
+      proto.append(pilula(r.protocolo, "pill"));
+      if (r.servico) serv.append(pilula(r.servico, "pill serv")); else serv.textContent = "-";
+      tr.append(criar("td", dia(r.momento_us) + " " + horario(r.momento_us)), proto, serv,
+                criar("td", comNome(r.origem, r.nome_origem) + (r.porta_origem ? ":" + r.porta_origem : "")),
+                criar("td", comNome(r.destino, r.nome_destino) + (r.porta_destino ? ":" + r.porta_destino : "")),
+                criar("td", duracaoRegistro(r.momento_us, r.fim_us)),
+                criar("td", r.agrupado ? numero(r.pacotes) + " (agrupado)" : r.pacotes),
+                celulaBytes(r.tamanho));
+      if (r.agrupado) tr.title = `${numero(r.pacotes)} pacotes agrupados entre ${horario(r.momento_us)} e ${horario(r.fim_us)}`;
+      return tr;
+    });
+    if (!linhas.length) { const td = criar("td", "Nenhum registro com estes filtros.", "vazio"), tr = criar("tr"); td.colSpan = 8; tr.append(td); linhas.push(tr); }
+    $("v-linhas").replaceChildren(...linhas);
+    $("v-pagina").textContent = `Página ${numero(paginaAtual)} de ${numero(paginas)}`;
+    ultimaContagem = contagem;
+    $("v-primeira").disabled = $("v-anterior").disabled = paginaAtual <= 1;
+    $("v-proxima").disabled = $("v-ultima").disabled = paginaAtual >= paginas;
+    $("v-ir").max = paginas;
+    $("v-ir").placeholder = "1 a " + numero(paginas);
+    atualizarEstimativa();   // total no visor e um só aviso de tamanho, junto do botão de baixar
+  } catch (e) { $("aviso").textContent = e.message; }
+}
+
+// o servidor estima o tamanho do log em texto; o HTML sai com cerca de metade disso (medido em testes)
+const LIMITE_HTML = 1000000;   // acima disso o servidor gera o log em texto
+const emHtml = () => $("formato").value === "html" && (!ultimaContagem || ultimaContagem.total <= LIMITE_HTML);
+const bytesDoLog = contagem => Math.round(contagem.bytes_estimados * (emHtml() ? 0.5 : 1));
+
+// atualiza o total do visor e o aviso de tamanho (também quando o formato muda, sem consultar de novo)
+function atualizarEstimativa() {
+  if (!ultimaContagem) return;
+  $("visor-total").textContent = `${numero(totalRegistros)} registros · log estimado em ${tamanho(bytesDoLog(ultimaContagem))}`;
+  avisoTamanho("aviso-tamanho", ultimaContagem);
+}
+
+// mostra o tamanho estimado do log e, se for grande, recomenda filtrar antes de baixar
+function avisoTamanho(id, contagem) {
+  const el = $(id), bytes = bytesDoLog(contagem), grande = bytes >= contagem.limite_aviso;
+  const aviso = $("formato").value === "html" && contagem.total > LIMITE_HTML
+    ? ` Acima de ${numero(LIMITE_HTML)} de registros o arquivo sai em texto (.log), porque o HTML ficaria grande demais para o navegador.` : "";
+  el.hidden = false;
+  el.className = "alerta" + (grande ? " grande" : "");
+  el.textContent = grande
+    ? `Atenção: com estes filtros o log teria cerca de ${tamanho(bytes)} (${numero(contagem.total)} linhas). Filtre por protocolo, serviço, IP ou texto antes de baixar para ter um arquivo menor e mais direto.${aviso}`
+    : `Com estes filtros o log teria cerca de ${tamanho(bytes)} (${numero(contagem.total)} linhas).${aviso}`;
+}
+
+// refaz a consulta pouco depois de o filtro mudar (evita uma busca por tecla digitada)
+function buscarDepois() {
+  clearTimeout(esperaBusca);
+  esperaBusca = setTimeout(() => mostrarPagina(1), 350);
+}
+
+$("formato").onchange = atualizarEstimativa;
+$("gerar").onclick = () => {
+  const p = filtros();
+  if ($("nomes").checked) p.set("nomes", "true");
+  if ($("formato").value === "log") p.set("formato", "log");
+  location.href = "/export?" + p;
+  setTimeout(carregar, 1500);
+};
+$("apagar").onclick = () => confirm("Apagar TODOS os dados e logs? Não dá para desfazer.") && executar("/packets");
+$("v-buscar").onclick = () => mostrarPagina(1);
+$("v-primeira").onclick = () => mostrarPagina(1);
+$("v-anterior").onclick = () => mostrarPagina(paginaAtual - 1);
+$("v-proxima").onclick = () => mostrarPagina(paginaAtual + 1);
+$("v-ultima").onclick = () => mostrarPagina(Infinity);
+
+// vai direto para a página digitada (valores fora do limite viram a primeira ou a última página)
+function irParaPagina() {
+  const n = parseInt($("v-ir").value, 10);
+  if (!Number.isFinite(n)) { $("v-ir").focus(); return; }
+  $("v-ir").value = "";
+  mostrarPagina(n);
+}
+$("v-ir-botao").onclick = irParaPagina;
+$("v-ir").onkeydown = e => { if (e.key === "Enter") irParaPagina(); };
+$("v-por-pagina").onchange = () => mostrarPagina(1);
+for (const id of ["v-busca", "v-origem", "v-destino"]) {
+  // atenção: um onkeydown que devolve false (como "tecla === Enter && ...") cancela a digitação; por isso o if
+  $(id).onkeydown = e => { if (e.key === "Enter") mostrarPagina(1); };
+  $(id).oninput = buscarDepois;
+}
+$("v-limpar").onclick = () => {
+  for (const id of ["v-busca", "v-origem", "v-destino"]) $(id).value = "";
+  for (const tipo of ["protocolo", "servico"]) { escolhidos[tipo].clear(); resumo(tipo); }
+  document.querySelectorAll(".etiqueta input").forEach(c => c.checked = false);
+  mostrarPagina(1);
+};
+
+// ---- caixas de marcação de protocolos e serviços
+const desenhadas = {};
+
+// mostra quantos protocolos/serviços estão marcados (ou 'todos')
+function resumo(tipo) {
+  const n = escolhidos[tipo].size;
+  $("resumo-" + tipo).textContent = n ? `(${n} ${n === 1 ? "marcado" : "marcados"})` : "(todos)";
+}
+
+// desenha as etiquetas de protocolos ou serviços, mantendo as marcações já feitas
+function desenharLista(tipo, itens) {
+  const chave = JSON.stringify(itens);
+  if (chave === desenhadas[tipo]) return;   // só refaz quando a lista muda, para não perder as marcações
+  desenhadas[tipo] = chave;
+  const lista = $(tipo === "protocolo" ? "lista-protocolos" : "lista-servicos");
+  for (const nome of [...escolhidos[tipo]]) if (!itens.some(i => i.nome === nome)) escolhidos[tipo].delete(nome);
+  lista.replaceChildren(...itens.map(i => {
+    const rotulo = criar("label", undefined, "etiqueta"), caixa = criar("input");
+    caixa.type = "checkbox";
+    caixa.checked = escolhidos[tipo].has(i.nome);
+    caixa.onchange = () => { caixa.checked ? escolhidos[tipo].add(i.nome) : escolhidos[tipo].delete(i.nome); resumo(tipo); buscarDepois(); };
+    rotulo.append(caixa, i.nome, criar("small", numero(i.quantidade)));
+    comDica(rotulo, i.nome);
+    return rotulo;
+  }));
+  if (!itens.length) lista.textContent = "Nenhum pacote capturado ainda.";
+  resumo(tipo);
+}
+
+// pede ao servidor quais protocolos e serviços já apareceram e desenha as duas listas
+async function protocolos() {
+  const u = await api("/protocolos/usados");
+  desenharLista("protocolo", u.protocolos);
+  desenharLista("servico", u.servicos);
+}
+repetir(protocolos, 3000);
+repetir(carregar, 3000);
+mostrarPagina(1);
+</script>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!doctype html>
+<!--
+  terminal.html - terminal da página (rota "/terminal"): executa comandos no computador onde o
+  Wyrmwatch roda, com a saída em tempo real.
+  Liga com: /estilo.css, /comum.js e a API: /terminal/estado, /terminal/executar, /terminal/saida,
+  /terminal/cancelar (comandos.py no servidor) e /capture/status (só para mostrar o estado).
+  A saída é colorida no navegador por colorirTexto (comum.js); a lista de comandos Linux/Windows está em COMANDOS.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal - Wyrmwatch</title>
+<link rel="icon" href="/img/logo.png?v=2">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<nav></nav>
+<main>
+<header class="topo">
+  <div><h1>Terminal <span id="estado">Conectando...</span></h1><p id="info-sistema">Consultando o servidor...</p></div>
+</header>
+
+<div id="painel-comandos">
+  <div class="janela">
+    <div class="barra-titulo"><i></i><i></i><i></i><span id="titulo-janela">terminal</span></div>
+    <div id="terminal-comandos" class="tela-term" tabindex="-1">
+      <pre id="saida-cmd"></pre>
+      <div class="linha-cmd"><span id="prompt"></span><input id="entrada" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></div>
+    </div>
+  </div>
+  <div class="linha-acoes">
+    <button id="cancelar-cmd" disabled>Cancelar (Ctrl+C)</button>
+    <button id="limpar-cmd">Limpar (Ctrl+L)</button>
+    <label class="inline">Tempo máximo (s)<input id="tempo" type="number" min="1" max="3600" value="60" style="width:90px"></label>
+  </div>
+  <p class="nota">Os comandos rodam <b>no computador onde o Wyrmwatch está executando</b>, com as permissões dele (no Windows, em cmd; no Linux, em sh). A saída aparece em tempo real. As setas ↑ e ↓ percorrem o histórico e <code>cd pasta</code> muda a pasta. Programas que pedem digitação não são suportados e são encerrados ao fim do tempo. Clicar num comando da lista abaixo só preenche a linha; você confere e aperta Enter. Para desligar este recurso, inicie o programa com <code>--sem-terminal</code>.</p>
+  <div class="ajuda-cmd" id="ajuda-cmd" aria-label="Comandos úteis para Linux e para Windows"></div>
+</div>
+
+</main>
+<script src="/comum.js"></script>
+<script>
+// ================= terminal de comandos (executa no computador que roda o Wyrmwatch) =================
+let pasta = "", historico = [], posicaoHistorico = 0, trabalhoAtual = null;
+
+// Escreve na tela do terminal com cores (ver colorirTexto em comum.js). Linhas incompletas ficam
+// guardadas até chegar o fim da linha, para um IP ou tempo cortado ao meio não perder a cor.
+let linhaParcial = "", noParcial = null;
+function escreverSaida(texto, classe) {
+  const tela = $("saida-cmd");
+  if (noParcial) { noParcial.remove(); noParcial = null; }
+  const todo = linhaParcial + texto, fim = todo.lastIndexOf("\n");
+  linhaParcial = todo.slice(fim + 1);
+  if (fim >= 0) tela.append(...colorirTexto(todo.slice(0, fim + 1), classe));
+  if (linhaParcial) { noParcial = criar("span", linhaParcial, classe); tela.append(noParcial); }
+  while (tela.childNodes.length > 8000) tela.firstChild.remove();   // não deixa a página pesada
+  const caixa = $("terminal-comandos");
+  caixa.scrollTop = caixa.scrollHeight;
+}
+
+// termina a linha em andamento (usado quando o comando acaba sem quebra de linha final)
+function fecharLinha() { if (linhaParcial) escreverSaida("\n"); }
+
+// mensagem do próprio terminal (cancelado, código de saída...), em cinza itálico
+const aviso_ = texto => { fecharLinha(); escreverSaida(texto, "t-sis"); };
+
+// limpa a tela do terminal
+function limparTela() { $("saida-cmd").replaceChildren(); linhaParcial = ""; noParcial = null; }
+
+// mostra a pasta atual no prompt e na barra de título da janela
+function mostrarPrompt() {
+  $("prompt").textContent = (pasta || "~") + " $";
+  $("titulo-janela").textContent = pasta || "terminal";
+}
+
+// acompanha um comando em andamento: pergunta ao servidor o que saiu de novo, várias vezes por segundo
+async function acompanhar(id) {
+  let desde = 0;
+  trabalhoAtual = id;
+  $("cancelar-cmd").disabled = false;
+  while (trabalhoAtual === id) {
+    let r;
+    try { r = await api(`/terminal/saida?id=${id}&desde=${desde}`); }
+    catch (e) { aviso_("\n[perdi a conexão: " + e.message + "]\n"); break; }
+    desde = r.posicao;
+    if (r.texto) escreverSaida(r.texto);
+    if (r.terminou) {
+      if (r.pasta) pasta = r.pasta;
+      fecharLinha();
+      if (r.tempo_esgotado) aviso_("[encerrado: passou do tempo máximo]\n");
+      else if (r.cancelado) aviso_("[cancelado]\n");
+      else if (r.codigo) escreverSaida(`[terminou com código ${r.codigo}]\n`, "t-erro");
+      if (r.cortado) aviso_("[saída cortada: muito grande]\n");
+      break;
+    }
+    await new Promise(ok => setTimeout(ok, 150));
+  }
+  if (trabalhoAtual === id) trabalhoAtual = null;
+  $("cancelar-cmd").disabled = true;
+  mostrarPrompt();
+  $("entrada").focus();
+}
+
+// envia o comando digitado, registra no histórico e acompanha a saída
+async function enviarComando() {
+  const comando = $("entrada").value;
+  $("entrada").value = "";
+  fecharLinha();
+  $("saida-cmd").append(criar("span", $("prompt").textContent + " ", "t-prompt"), criar("span", comando + "\n", "t-cmd"));
+  if (!comando.trim()) return;
+  if (historico[historico.length - 1] !== comando) historico.push(comando);
+  posicaoHistorico = historico.length;
+  if (["clear", "cls", "limpar"].includes(comando.trim().toLowerCase())) { limparTela(); return; }
+  try {
+    const p = new URLSearchParams({ comando, tempo: $("tempo").value || 60 });
+    if (pasta) p.set("pasta", pasta);
+    const r = await api("/terminal/executar?" + p, { method: "POST" });
+    pasta = r.pasta;
+    await acompanhar(r.id);
+  } catch (e) { escreverSaida(e.message + "\n", "t-erro"); }
+}
+
+// pede ao servidor para encerrar o comando em andamento
+async function cancelarComando() {
+  if (trabalhoAtual) { try { await api("/terminal/cancelar?id=" + trabalhoAtual, { method: "POST" }); } catch (e) { /* já terminou */ } }
+}
+
+$("entrada").onkeydown = e => {
+  if (e.key === "Enter") { e.preventDefault(); if (!trabalhoAtual) enviarComando(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); if (posicaoHistorico > 0) $("entrada").value = historico[--posicaoHistorico]; }
+  else if (e.key === "ArrowDown") { e.preventDefault(); $("entrada").value = ++posicaoHistorico < historico.length ? historico[posicaoHistorico] : (posicaoHistorico = historico.length, ""); }
+  else if (e.ctrlKey && e.key.toLowerCase() === "c" && trabalhoAtual) { e.preventDefault(); cancelarComando(); }
+  else if (e.ctrlKey && e.key.toLowerCase() === "l") { e.preventDefault(); limparTela(); }
+};
+$("terminal-comandos").onclick = () => { if (!getSelection().toString()) $("entrada").focus(); };
+$("cancelar-cmd").onclick = cancelarComando;
+$("limpar-cmd").onclick = () => { limparTela(); $("entrada").focus(); };
+
+// Comandos úteis, separados por sistema. Clicar só preenche a linha (você aperta Enter).
+// Cada item é [comando, o que faz]; os comandos de um sistema não funcionam no outro.
+const COMANDOS = {
+  "Linux": [
+    ["Rede", [["ip addr", "Mostra as placas de rede e os IPs de cada uma."],
+              ["ip route", "Mostra a rota padrão (gateway) e as redes conhecidas."],
+              ["ip neigh", "Vizinhos da rede local: IPs e seus endereços MAC (tabela ARP)."],
+              ["hostname -I", "Lista só os IPs desta máquina."],
+              ["ping -c 4 8.8.8.8", "Testa se um destino responde (4 envios) e mede o tempo."],
+              ["traceroute 8.8.8.8", "Mostra os roteadores do caminho até o destino."],
+              ["ss -tuln", "Portas abertas esperando conexão (TCP e UDP)."],
+              ["ss -tunp", "Conexões ativas e o programa dono (root mostra todos)."],
+              ["nslookup example.com", "Descobre o IP de um nome usando o DNS."],
+              ["dig example.com", "Consulta DNS detalhada, com tempos e servidor."],
+              ["curl -I https://example.com", "Mostra só o cabeçalho de resposta de um site."],
+              ["cat /etc/resolv.conf", "Servidores DNS que o sistema usa."]]],
+    ["Sistema", [["uname -a", "Versão do sistema e do kernel."],
+                 ["uptime", "Há quanto tempo está ligado e a carga atual."],
+                 ["free -h", "Memória usada e livre."],
+                 ["df -h", "Espaço usado e livre nos discos."],
+                 ["whoami", "Usuário que roda o programa."],
+                 ["ls -la", "Lista os arquivos da pasta atual."]]]
+  ],
+  "Windows": [
+    ["Rede", [["ipconfig /all", "Placas de rede, IPs, máscara, gateway e DNS."],
+              ["ipconfig /flushdns", "Limpa o cache de nomes (DNS) do Windows."],
+              ["route print", "Tabela de rotas, incluindo a rota padrão."],
+              ["arp -a", "Vizinhos da rede local: IPs e endereços MAC."],
+              ["getmac", "Endereço MAC de cada placa."],
+              ["ping -n 4 8.8.8.8", "Testa se um destino responde (4 envios) e mede o tempo."],
+              ["tracert 8.8.8.8", "Mostra os roteadores do caminho até o destino."],
+              ["netstat -an", "Conexões e portas abertas."],
+              ["netstat -ano", "O mesmo, com o número do processo (PID) de cada uma."],
+              ["nslookup example.com", "Descobre o IP de um nome usando o DNS."],
+              ["netsh wlan show interfaces", "Dados da conexão Wi-Fi atual (sinal, canal, rede)."]]],
+    ["Sistema", [["systeminfo", "Versão do Windows, memória, placas e atualizações."],
+                 ["hostname", "Nome desta máquina."],
+                 ["whoami", "Usuário que roda o programa."],
+                 ["tasklist", "Programas em execução e seus PIDs."],
+                 ["dir", "Lista os arquivos da pasta atual."]]]
+  ]
+};
+
+// desenha as duas listas lado a lado; a do sistema do servidor ganha destaque
+function desenharComandos(windows) {
+  const alvo = $("ajuda-cmd");
+  alvo.replaceChildren(...Object.entries(COMANDOS).map(([sistema, grupos]) => {
+    const deste = (sistema === "Windows") === windows;
+    const caixa = criar("section", undefined, deste ? "deste" : ""), titulo = criar("h2", "Comandos do " + sistema);
+    titulo.append(criar("span", deste ? "neste servidor" : "não funciona neste servidor", "selo" + (deste ? "" : " fora")));
+    const lista = criar("div", undefined, "lista-cmd");
+    for (const [grupo, itens] of grupos) {
+      lista.append(criar("h3", grupo));
+      for (const [comando, texto] of itens) {
+        const b = criar("button", comando);
+        b.type = "button";
+        b.title = "Preencher a linha do terminal";
+        b.onclick = () => { $("entrada").value = comando; $("entrada").focus(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+        lista.append(b, criar("span", texto));
+      }
+    }
+    caixa.append(titulo, lista);
+    return caixa;
+  }));
+}
+
+api("/terminal/estado").then(e => {
+  pasta = e.pasta_inicial;
+  mostrarPrompt();
+  $("info-sistema").textContent = e.habilitado
+    ? `Servidor: ${e.sistema} · shell: ${e.shell}` + (e.usuario ? ` · usuário: ${e.usuario}` : "")
+    : "A execução de comandos está desativada neste servidor. Para usar de outra máquina da rede, inicie o programa com --terminal-remoto.";
+  $("entrada").disabled = !e.habilitado;
+  desenharComandos(/windows/i.test(e.sistema));
+  if (e.habilitado) $("entrada").focus();
+}).catch(() => $("info-sistema").textContent = "Não consegui falar com o servidor.");
+
+// estado da captura, mostrado ao lado do título
+repetir(async () => {
+  const s = await api("/capture/status");
+  mostrarEstado(s);
+  if (s.erro) $("estado").textContent += " · " + s.erro;
+}, 1000);
+</script>
+</body>
+</html>

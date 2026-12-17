@@ -1,0 +1,46 @@
+
+{
+  "_como_editar": "Arquivo de configuração das informações da página Sobre do Wyrmwatch.",
+
+  "repositorio": "https://github.com/HumbertoLBezerra/projeto-redes",
+
+  "instituicao": {
+    "nome": "Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte (IFRN)",
+    "logo": "/img/ifrn-logo.png",
+    "site": "https://portal.ifrn.edu.br/campus/saogoncalo/",
+    "email": "",
+    "telefone": "",
+    "endereco": "Campus São Gonçalo do Amarante - RN",
+    "texto": "Projeto Integrador desenvolvido por estudantes do curso superior de Tecnologia em Redes de Computadores do IFRN."
+  },
+
+  "equipe": [
+    {
+      "nome": "Humberto Bezerra",
+      "funcao":  "Desenvolvedor e estudante de Redes de Computadores — Back-end e banco de dados",
+      "foto": "",
+      "email": "Humbertolbezerra@proton.me",
+      "github": "https://github.com/HumbertoLBezerra",
+      "linkedin": "",
+      "outros": []
+    },
+    {
+      "nome": "Camila Trindade",
+      "funcao": "Desenvolvedora e estudante de Redes de Computadores — Front-end e servidor web",
+      "foto": "",
+      "email": "camilatrindadesouz@gmail.com",
+      "github": "https://github.com/camilamyk",
+      "linkedin": "",
+      "outros": []
+    },
+    {
+      "nome": "Andriele Freitas",
+      "funcao": "Estudante de Redes de Computadores e responsável pela documentação e elaboração do relatório do projeto",
+      "foto": "",
+      "email": "andriele.freitas@escolar.ifrn.edu.br",
+      "github": "",
+      "linkedin": "",
+      "outros": []
+    }
+  ]
+}

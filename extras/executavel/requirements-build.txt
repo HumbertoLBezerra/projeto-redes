@@ -1,0 +1,3 @@
+# só para gerar o executável (python extras/executavel/construir.py); não é necessário para rodar o programa
+pyinstaller>=6.10
+Pillow>=10.0

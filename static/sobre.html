@@ -160,22 +160,30 @@ function cartaoPessoa(m) {
     texto.append(criar("p", m.funcao, "funcao"));
   }
 
-  function adicionarContato(rotulo, url) {
+  function adicionarContato(rotulo, url, valor = rotulo) {
     if (!url || !/^(https?:|mailto:|tel:)/i.test(url)) return;
 
     const p = criar("p", undefined, "contato");
-    const a = criar("a", rotulo);
+    const a = criar("a", valor);
 
     a.href = url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.style.whiteSpace = "nowrap";
+    a.style.whiteSpace = "normal";
+    a.style.overflowWrap = "anywhere";
+    a.style.maxWidth = "100%";
+
+    if (rotulo === "E-mail") {
+      const titulo = criar("strong", "E-mail");
+      titulo.style.display = "block";
+      p.append(titulo);
+    }
 
     p.append(a);
     texto.append(p);
   }
 
-  if (m.email) adicionarContato("E-mail", "mailto:" + m.email);
+  if (m.email) adicionarContato("E-mail", "mailto:" + m.email, m.email);
   if (m.github) adicionarContato("GitHub", m.github);
   if (m.linkedin) adicionarContato("LinkedIn", m.linkedin);
 

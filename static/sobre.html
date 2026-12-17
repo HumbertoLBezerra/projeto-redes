@@ -43,67 +43,6 @@
 
 <div class="secao"><h2>Equipe</h2></div>
 <div class="grade larga" id="equipe"></div>
-
-</main>
-<script src="/comum.js"></script>
-<script>
-// Esta página é montada a partir do contatos.json: não é preciso mexer neste HTML.
-// Campos vazios simplesmente não aparecem.
-
-// monta uma linha "Rótulo: valor"; links só viram clicáveis se forem http(s), mailto ou tel (seguros)
-function linha(rotulo, valor, url, classe) {
-  if (!valor) return null;
-  const p = criar("p", undefined, classe);
-  p.append(criar("span", rotulo + ":"));
-  if (url && /^(https?:|mailto:|tel:)/i.test(url)) {
-    const a = criar("a", valor);
-    a.href = url; a.target = "_blank"; a.rel = "noopener";
-    p.append(a);
-  } else p.append(valor);
-  return p;
-}
-
-// mostra o bloco da instituição (nome, logo e contatos) lido de contatos.json
-function desenharInstituicao(i) {
-  if (!i || !i.nome) return;
-  $("instituicao").hidden = false;
-  if (i.logo) {
-    const logo = $("logo-instituicao");
-    logo.onload = () => logo.hidden = false;      // só aparece se o arquivo existir
-    logo.src = i.logo;
-  }
-  const area = $("dados-instituicao");
-  area.append(criar("h3", "Instituição"), criar("h2", i.nome));
-  if (i.texto) area.append(criar("p", i.texto));
-  const lista = criar("div", undefined, "contatos");
-  lista.append(...[linha("Site", i.site, i.site), linha("E-mail", i.email, "mailto:" + i.email),
-                   linha("Telefone", i.telefone, "tel:" + (i.telefone || "").replace(/[^+\d]/g, "")), linha("Endereço", i.endereco)].filter(Boolean));
-  if (lista.children.length) area.append(lista);
-}
-
-// monta o cartão de uma pessoa da equipe
-function cartaoPessoa(m) {
-  const s = criar("section", undefined, "pessoa");
-  if (m.foto) { const f = criar("img", undefined, "foto"); f.src = m.foto; f.alt = ""; f.onerror = () => f.replaceWith(criar("div", m.nome[0], "inicial")); s.append(f); }
-  else s.append(criar("div", (m.nome || "?")[0], "inicial"));
-  const texto = criar("div");
-  texto.append(criar("h2", m.nome));
-  if (m.funcao) texto.append(criar("p", m.funcao, "funcao"));
-  for (const l of [linha("E-mail", m.email, "mailto:" + m.email, "contato"), linha("GitHub", m.github, m.github, "contato"), linha("LinkedIn", m.linkedin, m.linkedin, "contato"),
-                   ...(m.outros || []).map(o => linha(o.rotulo, o.url, o.url, "contato"))]) if (l) texto.append(l);
-  s.append(texto);
-  return s;
-}
-
-api("/contatos.json").then(c => {
-  $("repositorio").href = c.repositorio;
-  $("endereco").textContent = c.repositorio;
-  desenharInstituicao(c.instituicao);
-  $("equipe").replaceChildren(...(c.equipe || []).map(cartaoPessoa));
-}).catch(() => $("equipe").textContent = "Não foi possível ler contatos.json (confira vírgulas e aspas).");
-</script>
-</body>
-
 <div class="secao">
   <h2>Referências</h2>
 </div>
@@ -160,6 +99,104 @@ api("/contatos.json").then(c => {
     </li>
   </ul>
 </div>
+</main>
+<script src="/comum.js"></script>
+<script>
+// Esta página é montada a partir do contatos.json: não é preciso mexer neste HTML.
+// Campos vazios simplesmente não aparecem.
+
+// monta uma linha "Rótulo: valor"; links só viram clicáveis se forem http(s), mailto ou tel (seguros)
+function linha(rotulo, valor, url, classe) {
+  if (!valor) return null;
+  const p = criar("p", undefined, classe);
+  p.append(criar("span", rotulo + ":"));
+  if (url && /^(https?:|mailto:|tel:)/i.test(url)) {
+    const a = criar("a", valor);
+    a.href = url; a.target = "_blank"; a.rel = "noopener";
+    p.append(a);
+  } else p.append(valor);
+  return p;
+}
+
+// mostra o bloco da instituição (nome, logo e contatos) lido de contatos.json
+function desenharInstituicao(i) {
+  if (!i || !i.nome) return;
+  $("instituicao").hidden = false;
+  if (i.logo) {
+    const logo = $("logo-instituicao");
+    logo.onload = () => logo.hidden = false;      // só aparece se o arquivo existir
+    logo.src = i.logo;
+  }
+  const area = $("dados-instituicao");
+  area.append(criar("h3", "Instituição"), criar("h2", i.nome));
+  if (i.texto) area.append(criar("p", i.texto));
+  const lista = criar("div", undefined, "contatos");
+  lista.append(...[linha("Site", i.site, i.site), linha("E-mail", i.email, "mailto:" + i.email),
+                   linha("Telefone", i.telefone, "tel:" + (i.telefone || "").replace(/[^+\d]/g, "")), linha("Endereço", i.endereco)].filter(Boolean));
+  if (lista.children.length) area.append(lista);
+}
+
+// monta o cartão de uma pessoa da equipe
+function cartaoPessoa(m) {
+  const s = criar("section", undefined, "pessoa");
+    if (m.foto) {
+      const f = criar("img", undefined, "foto");
+      f.src = m.foto;
+      f.alt = "";
+      f.onerror = () => f.replaceWith(
+        criar("div", m.nome[0], "inicial")
+    );
+    s.append(f);
+  } else {
+    s.append(criar("div", (m.nome || "?")[0], "inicial"));
+  }
+
+  const texto = criar("div");
+  texto.style.minWidth = "0";
+
+  texto.append(criar("h2", m.nome));
+
+  if (m.funcao) {
+    texto.append(criar("p", m.funcao, "funcao"));
+  }
+
+  function adicionarContato(rotulo, url) {
+    if (!url || !/^(https?:|mailto:|tel:)/i.test(url)) return;
+
+    const p = criar("p", undefined, "contato");
+    const a = criar("a", rotulo);
+
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.style.whiteSpace = "nowrap";
+
+    p.append(a);
+    texto.append(p);
+  }
+
+  if (m.email) adicionarContato("E-mail", "mailto:" + m.email);
+  if (m.github) adicionarContato("GitHub", m.github);
+  if (m.linkedin) adicionarContato("LinkedIn", m.linkedin);
+
+  for (const o of (m.outros || [])) {
+    adicionarContato(o.rotulo, o.url);
+  }
+
+  s.append(texto);
+  return s;
+}
+
+api("/contatos.json").then(c => {
+  $("repositorio").href = c.repositorio;
+  $("endereco").textContent = c.repositorio;
+  desenharInstituicao(c.instituicao);
+  $("equipe").replaceChildren(...(c.equipe || []).map(cartaoPessoa));
+}).catch(() => $("equipe").textContent = "Não foi possível ler contatos.json (confira vírgulas e aspas).");
+</script>
+</body>
+
+
 </html>
 
 

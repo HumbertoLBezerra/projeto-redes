@@ -6,8 +6,8 @@
 
   "instituicao": {
     "nome": "Instituto Federal de Educação, Ciência e Tecnologia do Rio Grande do Norte (IFRN)",
-    "logo": "/img/ifrn.png",
-    "site": "https://portal.ifrn.edu.br/",
+    "logo": "/img/ifrn-logo.png",
+    "site": "https://portal.ifrn.edu.br/campus/saogoncalo/",
     "email": "",
     "telefone": "",
     "endereco": "Campus São Gonçalo do Amarante - RN",
@@ -17,7 +17,7 @@
   "equipe": [
     {
       "nome": "Humberto Bezerra",
-      "funcao": "Desenvolvedor e estudante de Redes de Computadores",
+      "funcao":  "Desenvolvedor e estudante de Redes de Computadores — Back-end e banco de dados",
       "foto": "",
       "email": "Humbertolbezerra@proton.me",
       "github": "https://github.com/HumbertoLBezerra",
@@ -26,10 +26,19 @@
     },
     {
       "nome": "Camila Trindade",
-      "funcao": "Desenvolvedora e estudante de Redes de Computadores",
+      "funcao": "Desenvolvedora e estudante de Redes de Computadores — Front-end e servidor web",
       "foto": "",
       "email": "camilatrindadesouz@gmail.com",
       "github": "https://github.com/camilamyk",
+      "linkedin": "",
+      "outros": []
+    },
+    {
+      "nome": "Andriele Freitas",
+      "funcao": "Estudante de Redes de Computadores e responsável pela documentação e elaboração do relatório do projeto",
+      "foto": "",
+      "email": "andriele.freitas@escolar.ifrn.edu.br",
+      "github": "",
       "linkedin": "",
       "outros": []
     }

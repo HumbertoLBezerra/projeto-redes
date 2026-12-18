@@ -24,10 +24,11 @@ MODELO = r"""<!doctype html>
 <title>Wyrmwatch - log da captura</title>
 <style>
 :root { --fundo:#f6f8fb; --cartao:#ffffff; --texto:#1b2430; --fraco:#5b6776; --linha:#dde3ec; --destaque:#1f5fbf; --faixa:#f0f4fa; }
-@media (prefers-color-scheme: dark) { :root { --fundo:#10151c; --cartao:#171e28; --texto:#e4e9f0; --fraco:#93a0b1; --linha:#2a3340; --destaque:#6aa5ff; --faixa:#1c2430; } }
+:root[data-tema="dark"] { --fundo:#10151c; --cartao:#171e28; --texto:#e4e9f0; --fraco:#93a0b1; --linha:#2a3340; --destaque:#6aa5ff; --faixa:#1c2430; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--fundo); color:var(--texto); font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
 main { max-width:1200px; margin:0 auto; padding:20px 16px 40px; }
+.topo { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--fraco); margin:0 0 16px; }
 .resumo { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
 .resumo div { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:10px 12px; }
@@ -47,7 +48,10 @@ tbody tr:nth-child(even) { background:var(--faixa); } td.n { text-align:right; f
 </head>
 <body>
 <main>
-  <h1>Log da captura</h1>
+  <div class="topo">
+    <h1>Log da captura</h1>
+    <button id="tema" type="button">Modo escuro</button>
+  </div>
   <p class="sub" id="sub"></p>
   <div class="resumo" id="resumo"></div>
   <div class="filtros">
@@ -125,6 +129,17 @@ COLUNAS.forEach(([nome], c) => { const th = document.createElement("th"); th.tex
 $("busca").oninput = filtrar; $("fproto").onchange = filtrar; $("fserv").onchange = filtrar;
 $("ant").onclick = () => { pagina--; desenhar(); }; $("prox").onclick = () => { pagina++; desenhar(); };
 $("ir").onchange = e => { pagina = Math.max(1, +e.target.value || 1); desenhar(); e.target.value = ""; };
+const btnTema = $("tema");
+const aplicarTema = t => {
+  document.documentElement.dataset.tema = t;
+  btnTema.textContent = t === "dark" ? "Modo claro" : "Modo escuro";
+  try { localStorage.setItem("wyrmwatch_tema", t); } catch {}
+};
+const temaInicial = (() => {
+  try { return localStorage.getItem("wyrmwatch_tema"); } catch {}
+})() || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+aplicarTema(temaInicial);
+btnTema.onclick = () => aplicarTema(document.documentElement.dataset.tema === "dark" ? "light" : "dark");
 ordenar(); desenhar();
 </script>
 </body>

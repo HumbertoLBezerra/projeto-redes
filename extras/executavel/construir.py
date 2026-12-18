@@ -63,7 +63,7 @@ def main():
     if not WINDOWS:
         escrever_atalho_linux(dist)
     print(f"\nPronto: {executavel}")
-    print("Os dados (trafego.db e a pasta logs) são criados ao lado do executável.")
+    print("Os arquivos (trafego.db e a pasta logs) são criados ao lado do executável. Execute dentro de uma pasta!")
     print("Edite dist/contatos.json para mudar a página Sobre sem gerar de novo.")
 
 
